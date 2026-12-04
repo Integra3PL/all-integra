@@ -79,7 +79,7 @@ function pintarApp() {
   if (!items.some(i => i[0] === vista)) vista = items[0][0];
   $('#root').innerHTML = `<div class="layout">
     <aside class="side"><div class="logo-box"><span class="lw"><img src="logo-integra.png" alt="Integra"><i class="hat"></i><i class="hat b"></i></span></div><div class="ttl">Servicios complementarios</div>
-      ${items.map(([k, l]) => `<button class="nav ${vista === k ? 'on' : ''}" data-v="${k}">${l}</button>`).join('')}
+      <nav class="navs">${items.map(([k, l]) => `<button class="nav ${vista === k ? 'on' : ''}" data-v="${k}">${l}</button>`).join('')}</nav>
       <div class="who"><b>${esc(u.nombre)}</b><br><span class="muted" style="color:inherit;opacity:.7">${esc(u.correo)} · ${ROLES[u.rol]}</span>
         <button class="btn sec" id="salir" style="color:inherit;border-color:rgba(255,255,255,.25)">Cerrar sesión</button></div></aside>
     <main class="main" id="main"></main></div>`;
