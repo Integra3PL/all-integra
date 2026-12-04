@@ -58,16 +58,17 @@ async function iniciarSesion(correo, clave) {
 }
 function cerrarSesion() { sessionStorage.removeItem(SES_KEY); }
 
-function crearSolicitud({ ciudad, cliente, proveedor, servicio, numAux, fecha, hora, tipoRef, referencia, manifiesto, observaciones }) {
+function crearSolicitud({ ciudad, cliente, proveedor, servicio, numAux, fecha, hora, tipoRef, referencia, lugar, manifiesto, observaciones }) {
   const u = sesionActual();
   if (!['admin', 'crea_confirma'].includes(u.rol)) throw new Error('Tu usuario no puede crear solicitudes.');
+  if (!String(lugar || '').trim()) throw new Error('El lugar de actividad es obligatorio.');
   const s = serviciosPara(proveedor, ciudad).find(x => x.servicio === servicio);
   db.seq += 1;
   const reg = {
     id: 'SC-' + String(db.seq).padStart(4, '0'),
     creado: Date.now(), usuarioCorreo: u.correo, usuarioNombre: u.nombre,
     ciudad, cliente, proveedor, servicio,
-    numAux: Number(numAux), fechaServicio: fecha, horaServicio: hora, tipoRef, referencia, manifiesto: manifiesto || '', observaciones,
+    numAux: Number(numAux), fechaServicio: fecha, horaServicio: hora, tipoRef, referencia, lugar: (lugar || '').trim(), manifiesto: manifiesto || '', observaciones,
     tarifa: s ? s.tarifa : null,
     total: s ? s.tarifa * Number(numAux) : null
   };
