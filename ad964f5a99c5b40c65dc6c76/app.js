@@ -37,7 +37,7 @@ function boot() {
 // ---------- Acceso ----------
 function cajaLogin(titulo, sub, cuerpo) {
   $('#root').innerHTML = `<div class="login-wrap"><form class="card login" id="f-acceso" autocomplete="on">
-    <div class="logo-box"><span class="lw"><img src="logo-integra.png" alt="Integra"><i class="hat"></i><i class="hat b"></i></span></div><h1>${titulo} <span class="arbol">🎄</span></h1><p class="muted">${sub}</p>${cuerpo}<div class="err" id="err"></div></form></div>`;
+    <div class="deco" aria-hidden="true"><span class="t">🎄</span><span class="m">⛄</span></div><div class="logo-box"><span class="lw"><img src="logo-integra.png" alt="Integra"><i class="hat"></i><i class="hat b"></i></span></div><h1>${titulo}</h1><p class="muted">${sub}</p>${cuerpo}<div class="err" id="err"></div></form></div>`;
 }
 function pintarLogin() {
   cajaLogin('Servicios Complementarios', 'Ingresa con tu correo y clave.', `
@@ -90,7 +90,7 @@ function pintarApp() {
 
 // ---------- Nueva solicitud ----------
 function vNueva() {
-  $('#main').innerHTML = `<div class="card" style="max-width:760px"><h1>Nueva solicitud de servicio <span class="arbol">🎄</span></h1>
+  $('#main').innerHTML = `<div class="card" style="max-width:760px"><div class="deco" aria-hidden="true"><span class="t">🎄</span><span class="m">⛄</span></div><h1>Nueva solicitud de servicio</h1>
     <p class="muted">Completa los cuatro campos. El tipo de servicio depende del proveedor y la ciudad.</p>
     <div class="grid">
       <div><label>1. Ciudad</label><select id="f-ciudad">${opts(CIUDADES, form.ciudad, 'Selecciona la ciudad…')}</select></div>
