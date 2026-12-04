@@ -51,7 +51,8 @@ textarea{resize:vertical}
 /*HAT*/.hat{position:absolute;width:12%;aspect-ratio:34/30;top:9%;left:15%;transform:rotate(-12deg);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 30'%3E%3Cpath d='M3 24C5 10 14 3 26 5c-6 3-8 9-7 13z' fill='%23d62828'/%3E%3Cpath d='M1 22c8 5 22 5 32-1l1 5c-10 6-26 6-34 1z' fill='%23fff'/%3E%3Ccircle cx='27' cy='5' r='4' fill='%23fff'/%3E%3C/svg%3E") no-repeat center/contain}
 .hat.b{left:87.5%;top:25%;width:10.5%;transform:rotate(12deg)}
 .login .logo-box{margin:0 0 14px;border:1px solid var(--line);max-width:230px}
-.arbol{font-size:.9em}
+.arbol{font-size:2.1em;line-height:0;vertical-align:-.18em;margin-left:4px;display:inline-block}
+h1:has(.arbol){display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 @media (max-width:760px){.side .logo-box{width:120px;margin:6px 8px;padding:8px}}
 .tarifas{display:grid;grid-template-columns:1fr 1fr;gap:12px}.tarifas>div+div{border-left:1px solid var(--line);padding-left:14px}@media (max-width:760px){.tarifas{grid-template-columns:1fr}.tarifas>div+div{border:0;padding:0}}
 .pill.pend{background:#fff4e5;color:#7a4b00}
