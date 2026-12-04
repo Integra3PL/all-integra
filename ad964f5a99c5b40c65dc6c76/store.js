@@ -58,7 +58,7 @@ async function iniciarSesion(correo, clave) {
 }
 function cerrarSesion() { sessionStorage.removeItem(SES_KEY); }
 
-function crearSolicitud({ ciudad, cliente, proveedor, servicio, numAux, fecha, hora, tipoRef, referencia, observaciones }) {
+function crearSolicitud({ ciudad, cliente, proveedor, servicio, numAux, fecha, hora, tipoRef, referencia, manifiesto, observaciones }) {
   const u = sesionActual();
   if (!['admin', 'crea_confirma'].includes(u.rol)) throw new Error('Tu usuario no puede crear solicitudes.');
   const s = serviciosPara(proveedor, ciudad).find(x => x.servicio === servicio);
@@ -67,7 +67,7 @@ function crearSolicitud({ ciudad, cliente, proveedor, servicio, numAux, fecha, h
     id: 'SC-' + String(db.seq).padStart(4, '0'),
     creado: Date.now(), usuarioCorreo: u.correo, usuarioNombre: u.nombre,
     ciudad, cliente, proveedor, servicio,
-    numAux: Number(numAux), fechaServicio: fecha, horaServicio: hora, tipoRef, referencia, observaciones,
+    numAux: Number(numAux), fechaServicio: fecha, horaServicio: hora, tipoRef, referencia, manifiesto: manifiesto || '', observaciones,
     tarifa: s ? s.tarifa : null,
     total: s ? s.tarifa * Number(numAux) : null
   };
