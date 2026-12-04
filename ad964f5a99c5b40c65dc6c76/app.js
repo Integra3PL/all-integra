@@ -1,0 +1,560 @@
+// Pantallas de Servicios Complementarios
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const cop = n => n == null ? '—' : '$ ' + Number(n).toLocaleString('es-CO');
+const fechaHora = t => new Date(t).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' });
+const fechaISO = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const opts = (arr, sel, ph) => `<option value="">${esc(ph)}</option>` + arr.map(v => `<option ${v === sel ? 'selected' : ''}>${esc(v)}</option>`).join('');
+
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.hidden = false;
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, 3500);
+}
+
+let vista = 'nueva';
+let confId = null;
+const formVacio = () => ({ ciudad: '', cliente: '', proveedor: '', servicio: '', numAux: '', fecha: '', hora: '', tipoRef: '', referencia: '', observaciones: '' });
+let form = formVacio();
+let filtro = { desde: '', hasta: '', usuario: '', proveedor: '', cliente: '', ciudad: '' };
+
+// Roles: «Crea y confirma», «Aprueba» y Administrador
+const ROLES = { admin: 'Administrador', crea_confirma: 'Crea y confirma', aprobador: 'Aprueba' };
+const puedeCrear = () => ['admin', 'crea_confirma'].includes(sesionActual().rol);
+const puedeConfirmar = () => ['admin', 'crea_confirma'].includes(sesionActual().rol);
+const puedeAnular = () => ['admin', 'crea_confirma'].includes(sesionActual().rol);   // quien confirma o el administrador
+const puedeAprobar = () => ['admin', 'aprobador'].includes(sesionActual().rol);
+const primeraVista = () => puedeCrear() ? 'nueva' : 'aprob';
+const esAdmin = () => sesionActual().rol === 'admin';
+const activa = s => !s.anulacion;
+
+function boot() {
+  cargarDB();
+  if (!db.usuarios.length) return pintarPrimerAdmin();
+  if (!sesionActual()) return pintarLogin();
+  pintarApp();
+}
+
+// ---------- Acceso ----------
+function cajaLogin(titulo, sub, cuerpo) {
+  $('#root').innerHTML = `<div class="login-wrap"><form class="card login" id="f-acceso" autocomplete="on">
+    <div class="logo-box"><span class="lw"><img src="logo-integra.png" alt="Integra"><i class="hat"></i><i class="hat b"></i></span></div><h1>${titulo} <span class="arbol">🎄</span></h1><p class="muted">${sub}</p>${cuerpo}<div class="err" id="err"></div></form></div>`;
+}
+function pintarLogin() {
+  cajaLogin('Servicios Complementarios', 'Ingresa con tu correo y clave.', `
+    <label for="correo">Correo</label><input id="correo" type="email" autocomplete="username" required autofocus>
+    <label for="clave">Clave</label><input id="clave" type="password" autocomplete="current-password" required>
+    <button class="btn full">Ingresar</button>`);
+  $('#f-acceso').onsubmit = async e => {
+    e.preventDefault();
+    const err = await iniciarSesion($('#correo').value, $('#clave').value);
+    if (err) $('#err').textContent = err; else { vista = primeraVista(); pintarApp(); }
+  };
+}
+function pintarPrimerAdmin() {
+  cajaLogin('Crear administrador', 'Primera vez: crea el usuario administrador. Desde ahí podrás crear los demás.', `
+    <label>Nombre</label><input id="nombre" required>
+    <label>Correo</label><input id="correo" type="email" required>
+    <label>Clave (mínimo 6 caracteres)</label><input id="clave" type="password" minlength="6" required>
+    <button class="btn full">Crear y entrar</button>`);
+  $('#f-acceso').onsubmit = async e => {
+    e.preventDefault();
+    const err = await crearUsuario({ nombre: $('#nombre').value, correo: $('#correo').value, clave: $('#clave').value, rol: 'admin' });
+    if (err) return $('#err').textContent = err;
+    await iniciarSesion($('#correo').value, $('#clave').value);
+    pintarApp();
+  };
+}
+
+// ---------- Estructura ----------
+function pintarApp() {
+  const u = sesionActual();
+  const admin = u.rol === 'admin';
+  const pend = solicitudesVisibles().filter(s => !s.confirmacion && activa(s)).length;
+  const porAprobar = solicitudesVisibles().filter(s => s.confirmacion && !s.aprobacion && activa(s)).length;
+  const items = [...(puedeCrear() ? [['nueva', 'Nueva solicitud'], ['masiva', 'Carga masiva']] : []),
+    ...(puedeConfirmar() ? [['conf', 'Confirmaciones' + (pend ? ` (${pend})` : '')]] : []),
+    ...(puedeAprobar() ? [['aprob', 'Por aprobar' + (porAprobar ? ` (${porAprobar})` : '')]] : []),
+    ['lista', 'Solicitudes'], ['docsol', 'Solicitud de servicio (documento)']];
+  if (admin) items.push(['usuarios', 'Usuarios'], ['accesos', 'Ingresos']);
+  if (!items.some(i => i[0] === vista)) vista = items[0][0];
+  $('#root').innerHTML = `<div class="layout">
+    <aside class="side"><div class="logo-box"><span class="lw"><img src="logo-integra.png" alt="Integra"><i class="hat"></i><i class="hat b"></i></span></div><div class="ttl">Servicios complementarios</div>
+      ${items.map(([k, l]) => `<button class="nav ${vista === k ? 'on' : ''}" data-v="${k}">${l}</button>`).join('')}
+      <div class="who"><b>${esc(u.nombre)}</b><br><span class="muted" style="color:inherit;opacity:.7">${esc(u.correo)} · ${ROLES[u.rol]}</span>
+        <button class="btn sec" id="salir" style="color:inherit;border-color:rgba(255,255,255,.25)">Cerrar sesión</button></div></aside>
+    <main class="main" id="main"></main></div>`;
+  document.querySelectorAll('.nav').forEach(b => b.onclick = () => { vista = b.dataset.v; pintarApp(); });
+  $('#salir').onclick = () => { cerrarSesion(); boot(); };
+  ({ nueva: vNueva, masiva: vMasiva, conf: vConf, aprob: vAprob, lista: vLista, docsol: vDocSol, usuarios: vUsuarios, accesos: vAccesos })[vista]();
+}
+
+// ---------- Nueva solicitud ----------
+function vNueva() {
+  $('#main').innerHTML = `<div class="card" style="max-width:760px"><h1>Nueva solicitud de servicio <span class="arbol">🎄</span></h1>
+    <p class="muted">Completa los cuatro campos. El tipo de servicio depende del proveedor y la ciudad.</p>
+    <div class="grid">
+      <div><label>1. Ciudad</label><select id="f-ciudad">${opts(CIUDADES, form.ciudad, 'Selecciona la ciudad…')}</select></div>
+      <div><label>2. Cliente</label><select id="f-cliente">${opts(CLIENTES, form.cliente, 'Selecciona el cliente…')}</select></div>
+      <div><label>3. Proveedor</label><select id="f-prov">${opts(PROVEEDORES, form.proveedor, 'Selecciona el proveedor…')}</select></div>
+      <div><label>4. Tipo de servicio</label><select id="f-serv"></select></div>
+      <div class="full" id="aviso"></div><div class="full" id="resumen"></div>
+      <div><label>5. Número de auxiliares solicitados</label><input id="f-num" type="number" min="1" max="999" step="1" inputmode="numeric" value="${esc(form.numAux)}"></div>
+      <div><label>6. Fecha del servicio</label><input id="f-fecha" type="date" value="${esc(form.fecha)}"></div>
+      <div><label>7. Hora del servicio</label><input id="f-hora" type="time" value="${esc(form.hora)}"></div>
+      <div><label>8. Tipo</label><select id="f-tipo">${opts(['PLACA', 'BODEGA'], form.tipoRef, 'Selecciona placa o bodega…')}</select></div>
+      <div class="full"><label id="l-ref">9. Placa o bodega</label><input id="f-ref" maxlength="40" value="${esc(form.referencia)}" disabled placeholder="Primero elige el tipo"></div>
+      <div class="full"><label>10. Observaciones <span class="muted">(opcional)</span></label><textarea id="f-obs" rows="3" maxlength="500">${esc(form.observaciones)}</textarea></div>
+    </div>
+    <button class="btn full" id="guardar" disabled>Guardar solicitud</button></div>`;
+  const leerExtra = () => {
+    form.numAux = $('#f-num').value; form.fecha = $('#f-fecha').value; form.hora = $('#f-hora').value;
+    form.tipoRef = $('#f-tipo').value; form.referencia = $('#f-ref').value.trim(); form.observaciones = $('#f-obs').value.trim();
+    const r = $('#f-ref'), t = form.tipoRef;
+    r.disabled = !t; r.placeholder = t === 'PLACA' ? 'Ej. ABC123' : t === 'BODEGA' ? 'Nombre de la bodega' : 'Primero elige el tipo';
+    $('#l-ref').textContent = t === 'PLACA' ? '9. Placa del vehículo' : t === 'BODEGA' ? '9. Nombre de la bodega' : '9. Placa o bodega';
+  };
+  const leer = () => { form.ciudad = $('#f-ciudad').value; form.cliente = $('#f-cliente').value; form.proveedor = $('#f-prov').value; };
+  const refrescar = () => {
+    leer();
+    const lista = serviciosPara(form.proveedor, form.ciudad);
+    const nombres = lista.map(s => s.servicio);
+    if (!nombres.includes(form.servicio)) form.servicio = nombres.length === 1 ? nombres[0] : '';
+    const listo = form.ciudad && form.cliente && form.proveedor;
+    const sel = $('#f-serv');
+    sel.disabled = !listo || !nombres.length;
+    sel.innerHTML = opts(nombres, form.servicio, !listo ? 'Primero elige ciudad, cliente y proveedor' : (nombres.length ? 'Selecciona el servicio…' : 'Sin servicios disponibles'));
+    $('#aviso').innerHTML = listo && !nombres.length
+      ? `<div class="warn">${esc(form.proveedor)} no tiene tarifa en <b>${esc(form.ciudad)}</b>. Prueba con otro proveedor.</div>` : '';
+    const s = lista.find(x => x.servicio === form.servicio);
+    const cant = Number($('#f-num').value);
+    const cantOk = Number.isInteger(cant) && cant >= 1;
+    $('#resumen').innerHTML = s ? `<div class="info tarifas">
+      <div><span class="muted">Tarifa unitaria 2026 (sin IVA)</span><br><b>${cop(s.tarifa)}</b></div>
+      <div><span class="muted">Total${cantOk ? ` (${cant} × ${cop(s.tarifa)})` : ' (escribe el número de auxiliares)'}</span><br><b>${cantOk ? cop(s.tarifa * cant) : '—'}</b></div></div>` : '';
+    leerExtra();
+    const n = Number(form.numAux);
+    $('#guardar').disabled = !(listo && s && Number.isInteger(n) && n >= 1 && form.fecha && form.hora && form.tipoRef && form.referencia);
+  };
+  ['#f-ciudad', '#f-cliente', '#f-prov'].forEach(id => $(id).onchange = refrescar);
+  ['#f-num', '#f-fecha', '#f-hora', '#f-tipo', '#f-ref', '#f-obs'].forEach(id => { $(id).oninput = refrescar; $(id).onchange = refrescar; });
+  $('#f-ref').oninput = () => { if (form.tipoRef === 'PLACA') $('#f-ref').value = $('#f-ref').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); refrescar(); };
+  $('#f-serv').onchange = () => { form.servicio = $('#f-serv').value; refrescar(); };
+  $('#guardar').onclick = () => {
+    const r = crearSolicitud(form);
+    form = formVacio();
+    toast('Solicitud ' + r.id + ' guardada. Queda pendiente de confirmar.');
+    vNueva();
+  };
+  refrescar();
+}
+
+// ---------- Listado / reporte ----------
+function solicitudesVisibles() {
+  const u = sesionActual();
+  return db.solicitudes;
+}
+function aplicarFiltro(lista) {
+  return lista.filter(s => (!filtro.desde || fechaISO(s.creado) >= filtro.desde) && (!filtro.hasta || fechaISO(s.creado) <= filtro.hasta)
+    && (!filtro.usuario || s.usuarioCorreo === filtro.usuario) && (!filtro.proveedor || s.proveedor === filtro.proveedor)
+    && (!filtro.cliente || s.cliente === filtro.cliente) && (!filtro.ciudad || s.ciudad === filtro.ciudad));
+}
+function vLista() {
+  const admin = sesionActual().rol === 'admin';
+  const base = solicitudesVisibles();
+  const lista = aplicarFiltro(base);
+  const total = lista.filter(activa).reduce((a, s) => a + (s.tarifa || 0) * (s.numAux || 0), 0);
+  const usuarios = [...new Set(base.map(s => s.usuarioCorreo))];
+  $('#main').innerHTML = `<div class="card"><div class="bar"><div><h1>${admin ? 'Solicitudes' : 'Mis solicitudes'}</h1>
+    <p class="muted">${lista.length} registro(s) · total ${cop(total)}</p></div>
+    <button class="btn" id="xls" ${lista.length ? '' : 'disabled'}>Descargar Excel</button></div>
+    <div class="filters">
+      <div><label>Desde</label><input type="date" id="x-desde" value="${filtro.desde}"></div>
+      <div><label>Hasta</label><input type="date" id="x-hasta" value="${filtro.hasta}"></div>
+      ${admin ? `<div><label>Usuario</label><select id="x-usuario">${opts(usuarios, filtro.usuario, 'Todos')}</select></div>` : ''}
+      <div><label>Proveedor</label><select id="x-proveedor">${opts(PROVEEDORES, filtro.proveedor, 'Todos')}</select></div>
+      <div><label>Cliente</label><select id="x-cliente">${opts(CLIENTES, filtro.cliente, 'Todos')}</select></div>
+      <div><label>Ciudad</label><select id="x-ciudad">${opts(CIUDADES, filtro.ciudad, 'Todos')}</select></div>
+    </div>
+    <div class="tw"><table><thead><tr><th>N.º</th><th>Estado</th><th>Creada</th><th>Creada por</th><th>Ciudad</th><th>Cliente</th><th>Proveedor</th><th>Tipo de servicio</th><th class="num">Aux.</th><th>Servicio para</th><th>Placa / bodega</th><th>Observaciones</th><th class="num">Tarifa unitaria</th><th class="num">Total pedido</th><th class="num">Llegaron</th><th class="num">Total confirmado</th><th>Confirmación</th><th>Acciones</th></tr></thead><tbody>
+    ${lista.map(s => `<tr class="${s.anulacion ? 'anul' : ''}"><td><b>${s.id}</b></td><td>${estadoCelda(s)}</td><td>${fechaHora(s.creado)}</td><td>${esc(s.usuarioNombre)}<br><span class="muted">${esc(s.usuarioCorreo)}</span></td><td>${esc(s.ciudad)}</td><td>${esc(s.cliente)}</td><td>${esc(s.proveedor)}</td><td>${esc(s.servicio)}</td><td class="num">${s.numAux ?? '—'}</td><td>${s.fechaServicio ? esc(s.fechaServicio) + ' ' + esc(s.horaServicio) : '—'}</td><td>${s.tipoRef ? esc(s.tipoRef) + ': ' + esc(s.referencia) : '—'}</td><td>${esc(s.observaciones)}</td><td class="num">${cop(s.tarifa)}</td><td class="num"><b>${cop(s.tarifa != null && s.numAux ? s.tarifa * s.numAux : null)}</b></td>${celdasConf(s)}<td>${accionesCelda(s)}</td></tr>`).join('')
+      || '<tr><td colspan="18" class="muted">Sin solicitudes para estos filtros.</td></tr>'}</tbody></table></div></div>`;
+  [['desde', 'x-desde'], ['hasta', 'x-hasta'], ['usuario', 'x-usuario'], ['proveedor', 'x-proveedor'], ['cliente', 'x-cliente'], ['ciudad', 'x-ciudad']]
+    .forEach(([k, id]) => { const el = document.getElementById(id); if (el) el.onchange = () => { filtro[k] = el.value; vLista(); }; });
+  document.querySelectorAll('[data-conf]').forEach(b => b.onclick = () => { confId = b.dataset.conf; vista = 'conf'; pintarApp(); });
+  document.querySelectorAll('[data-sop]').forEach(b => b.onclick = () => verSoporte(b.dataset.sop));
+  document.querySelectorAll('[data-anular]').forEach(b => b.onclick = () => accionAnular(b.dataset.anular, vLista));
+  document.querySelectorAll('[data-aprobar]').forEach(b => b.onclick = () => accionAprobar(b.dataset.aprobar));
+  document.querySelectorAll('[data-borrar]').forEach(b => b.onclick = () => accionBorrar(b.dataset.borrar, vLista));
+  $('#xls').onclick = () => descargar('Solicitudes', ['N.º', 'Fecha', 'Hora', 'Creada por (correo)', 'Nombre', 'Ciudad', 'Cliente', 'Proveedor', 'Tipo de servicio', 'N.º auxiliares', 'Fecha del servicio', 'Hora del servicio', 'Tipo', 'Placa / bodega', 'Observaciones', 'Tarifa unitaria', 'Total pedido', 'Estado', 'Cantidad que llegó', 'Total confirmado', 'Confirmada por', 'Fecha confirmación', 'Observaciones confirmación', 'Soporte', 'Descuento', 'Valor del descuento', 'Motivo anulación', 'Anulada por', 'Fecha anulación', 'Aprobada por', 'Fecha aprobación', 'Observaciones aprobación'],
+    lista.map(s => { const d = new Date(s.creado); return [s.id, fechaISO(s.creado), d.toLocaleTimeString('es-CO'), s.usuarioCorreo, s.usuarioNombre, s.ciudad, s.cliente, s.proveedor, s.servicio, s.numAux, s.fechaServicio, s.horaServicio, s.tipoRef, s.referencia, s.observaciones, s.tarifa, s.tarifa != null && s.numAux ? s.tarifa * s.numAux : null, estadoDe(s), s.confirmacion?.llegaron, s.confirmacion?.totalConfirmado, s.confirmacion?.usuarioCorreo, s.confirmacion ? fechaHora(s.confirmacion.at) : '', s.confirmacion?.observaciones, s.confirmacion?.soporte?.nombre, s.confirmacion?.descuento ? (s.confirmacion.descuento.tipo === 'TARDE' ? `Llegada tarde (10 % a ${s.confirmacion.descuento.cantidad} de ${s.confirmacion.llegaron})` : 'Cancelación') : '', s.confirmacion?.descuento ? s.confirmacion.descuento.base - s.confirmacion.totalConfirmado : null, s.anulacion?.motivo, s.anulacion?.usuarioCorreo, s.anulacion ? fechaHora(s.anulacion.at) : '', s.aprobacion?.usuarioCorreo, s.aprobacion ? fechaHora(s.aprobacion.at) : '', s.aprobacion?.observaciones]; }));
+}
+const estadoCelda = s => s.anulacion ? '<span class="pill off">Anulada</span>' : s.aprobacion ? '<span class="pill ok">Aprobada</span>' : s.confirmacion ? '<span class="pill">Confirmada</span>' : '<span class="pill pend">Pendiente</span>';
+function celdasConf(s) {
+  const c = s.confirmacion;
+  if (s.anulacion) return `<td class="num">—</td><td class="num">—</td><td>Anulada ${fechaHora(s.anulacion.at)}<br><span class="muted">por ${esc(s.anulacion.usuarioNombre)}</span><br>${esc(s.anulacion.motivo)}</td>`;
+  if (!c) return `<td class="num">—</td><td class="num">—</td><td>${puedeConfirmar() ? `<button class="btn sec" data-conf="${s.id}">Confirmar</button>` : '<span class="muted">Pendiente</span>'}</td>`;
+  const dif = c.llegaron !== s.numAux;
+  return `<td class="num ${dif ? 'dif' : ''}">${c.llegaron} de ${s.numAux}</td><td class="num">${cop(c.totalConfirmado)}${c.descuento ? `<br><span class="muted">${c.descuento.tipo === 'TARDE' ? `Llegada tarde −10 % (a ${c.descuento.cantidad} de ${c.llegaron})` : 'Cancelación'}<br>antes ${cop(c.descuento.base)}</span>` : ''}</td>
+    <td>${fechaHora(c.at)}<br><span class="muted">${esc(c.usuarioNombre)}</span>${c.observaciones ? `<br>${esc(c.observaciones)}` : ''}${c.soporte ? `<br><button class="btn sec" data-sop="${s.id}">Ver soporte</button>` : ""}${s.aprobacion ? `<br><b>Aprobada</b> ${fechaHora(s.aprobacion.at)}<br><span class="muted">por ${esc(s.aprobacion.usuarioNombre)}</span>${s.aprobacion.observaciones ? `<br>${esc(s.aprobacion.observaciones)}` : ''}` : ''}</td>`;
+}
+function accionesCelda(s) {
+  return (puedeAprobar() && activa(s) && s.confirmacion && !s.aprobacion ? `<button class="btn" data-aprobar="${s.id}">Aprobar</button> ` : '')
+    + (puedeAnular() && activa(s) && !s.aprobacion ? `<button class="btn sec" data-anular="${s.id}">Anular</button> ` : '')
+    + (esAdmin() ? `<button class="btn sec danger" data-borrar="${s.id}">Borrar</button>` : '');
+}
+function accionAnular(id, volver) {
+  const motivo = prompt('Anular la solicitud ' + id + '. Escribe el motivo (obligatorio):');
+  if (motivo === null) return;
+  const err = anularSolicitud(id, motivo.trim());
+  if (err) return toast(err);
+  confId = null; toast('Solicitud ' + id + ' anulada'); pintarApp();
+}
+function accionAprobar(id) {
+  const s = db.solicitudes.find(x => x.id === id);
+  if (!s) return;
+  const obs = prompt(`Aprobar la solicitud ${id}` + (s.confirmacion ? ` (llegaron ${s.confirmacion.llegaron} de ${s.numAux}, total ${cop(s.confirmacion.totalConfirmado)})` : '') + '.\nObservaciones (opcional) — Aceptar para aprobar:');
+  if (obs === null) return;
+  const err = aprobarSolicitud(id, obs.trim());
+  if (err) return toast(err);
+  toast('Solicitud ' + id + ' aprobada'); pintarApp();
+}
+async function accionBorrar(id, volver) {
+  if (!confirm('¿Borrar definitivamente la solicitud ' + id + '? Se elimina con su soporte y no se puede recuperar.')) return;
+  const err = await borrarSolicitud(id);
+  if (err) return toast(err);
+  toast('Solicitud ' + id + ' borrada'); pintarApp();
+}
+// Vista previa de soportes: imagen, PDF en visor; Word/Excel solo con descarga
+function previaHTML(url, nombre, tipo) {
+  const t = (tipo || '').toLowerCase(), n = (nombre || '').toLowerCase();
+  if (t.startsWith('image/')) return `<img class="prev-img" src="${url}" alt="${esc(nombre)}">`;
+  if (t === 'application/pdf' || n.endsWith('.pdf')) return `<iframe class="prev-pdf" src="${url}" title="${esc(nombre)}"></iframe>`;
+  return `<div class="prev-otro">📄 <b>${esc(nombre)}</b><br><span class="muted">Este tipo de archivo no tiene vista previa. Descárgalo para revisarlo.</span></div>`;
+}
+async function verSoporte(id) {
+  const blob = await leerArchivo(id);
+  const s = db.solicitudes.find(x => x.id === id), sop = s?.confirmacion?.soporte;
+  if (!blob) return toast('No se encontró el soporte en este navegador.');
+  const url = URL.createObjectURL(blob), nombre = sop?.nombre || 'soporte';
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = `<div class="modal-card"><div class="bar"><div><b>Soporte de ${esc(id)}</b><br><span class="muted">${esc(nombre)}</span></div>
+    <div><a class="btn sec" href="${url}" download="${esc(nombre)}">Descargar</a> <button class="btn" id="m-cerrar">Cerrar</button></div></div>
+    <div class="prev-box">${previaHTML(url, nombre, blob.type || sop?.tipo)}</div></div>`;
+  const cerrar = () => { m.remove(); URL.revokeObjectURL(url); document.removeEventListener('keydown', esc27); };
+  const esc27 = e => { if (e.key === 'Escape') cerrar(); };
+  m.onclick = e => { if (e.target === m) cerrar(); };
+  document.addEventListener('keydown', esc27);
+  document.body.appendChild(m);
+  m.querySelector('#m-cerrar').onclick = cerrar;
+}
+
+// ---------- Aprobaciones ----------
+let urlsAprob = [];
+function vAprob() {
+  if (!puedeAprobar()) { vista = primeraVista(); return pintarApp(); }
+  urlsAprob.forEach(u => URL.revokeObjectURL(u)); urlsAprob = [];
+  const lista = solicitudesVisibles().filter(s => s.confirmacion && !s.aprobacion && activa(s)).slice().reverse();
+  $('#main').innerHTML = `<h1 style="margin:0 0 4px">Solicitudes por aprobar</h1>
+    <p class="muted" style="margin:0 0 14px">Ya fueron confirmadas. Revisa la cantidad que llegó, los descuentos y el soporte, y aprueba.</p>
+    ${lista.map(s => { const c = s.confirmacion; return `<div class="card apr-card">
+      <div class="apr-info">
+        <div class="bar"><b style="font-size:16px">${s.id}</b><span class="pill pend">Confirmada</span></div>
+        <p style="margin:6px 0 10px"><b>${esc(s.servicio)}</b><br><span class="muted">${esc(s.proveedor)} · ${esc(s.cliente)} · ${esc(s.ciudad)}</span></p>
+        <table class="kv"><tr><td>Servicio para</td><td>${esc(s.fechaServicio || '')} ${esc(s.horaServicio || '')}</td></tr>
+          <tr><td>${esc(s.tipoRef || 'Placa / bodega')}</td><td>${esc(s.referencia || '—')}</td></tr>
+          <tr><td>Auxiliares</td><td class="${c.llegaron !== s.numAux ? 'dif' : ''}">Llegaron <b>${c.llegaron}</b> de <b>${s.numAux}</b> solicitados</td></tr>
+          <tr><td>Total pedido</td><td>${cop(s.tarifa != null ? s.tarifa * s.numAux : null)}</td></tr>
+          <tr><td>Total confirmado</td><td><b>${cop(c.totalConfirmado)}</b>${c.descuento ? `<br><span class="muted">${c.descuento.tipo === 'TARDE' ? `Llegada tarde −10 % (a ${c.descuento.cantidad} de ${c.llegaron})` : 'Cancelación'} · antes ${cop(c.descuento.base)}</span>` : ''}</td></tr>
+          <tr><td>Confirmó</td><td>${esc(c.usuarioNombre)}<br><span class="muted">${fechaHora(c.at)}</span></td></tr>
+          ${s.observaciones ? `<tr><td>Obs. solicitud</td><td>${esc(s.observaciones)}</td></tr>` : ''}
+          ${c.observaciones ? `<tr><td>Obs. confirmación</td><td>${esc(c.observaciones)}</td></tr>` : ''}</table>
+        <button class="btn full" data-aprobar="${s.id}">Aprobar ${s.id}</button>
+      </div>
+      <div class="apr-prev"><div class="muted" style="margin-bottom:6px">Soporte${c.soporte ? ': ' + esc(c.soporte.nombre) : ''}</div>
+        <div class="prev-box" data-prev="${s.id}">${c.soporte ? '<span class="muted">Cargando soporte…</span>' : '<div class="prev-otro muted">Esta solicitud no tiene soporte adjunto.</div>'}</div></div>
+    </div>`; }).join('') || '<div class="card muted">No hay solicitudes pendientes de aprobación.</div>'}`;
+  document.querySelectorAll('[data-aprobar]').forEach(b => b.onclick = () => accionAprobar(b.dataset.aprobar));
+  lista.filter(s => s.confirmacion.soporte).forEach(async s => {
+    const box = document.querySelector(`[data-prev="${s.id}"]`);
+    try {
+      const blob = await leerArchivo(s.id);
+      if (!box.isConnected) return;
+      if (!blob) return box.innerHTML = '<div class="prev-otro muted">No se encontró el soporte en este navegador.</div>';
+      const url = URL.createObjectURL(blob); urlsAprob.push(url);
+      box.innerHTML = previaHTML(url, s.confirmacion.soporte.nombre, blob.type || s.confirmacion.soporte.tipo)
+        + `<a class="btn sec" style="margin:8px" href="${url}" download="${esc(s.confirmacion.soporte.nombre)}">Descargar</a>`;
+    } catch (e) { box.innerHTML = '<div class="prev-otro muted">No se pudo leer el soporte.</div>'; }
+  });
+}
+
+// ---------- Confirmaciones ----------
+function vConf() {
+  if (!puedeConfirmar()) { vista = 'nueva'; return vNueva(); }
+  if (confId) return vConfirmar(confId);
+  const lista = solicitudesVisibles().filter(s => !s.confirmacion && activa(s)).slice().reverse();
+  $('#main').innerHTML = `<div class="card"><h1>Confirmaciones pendientes</h1>
+    <p class="muted">Cuando el servicio se preste, confirma cuántos auxiliares llegaron y sube el soporte (foto o documento).</p>
+    <div class="tw"><table><thead><tr><th>N.º</th><th>Servicio para</th><th>Ciudad</th><th>Cliente</th><th>Proveedor</th><th>Tipo de servicio</th><th class="num">Pedidos</th><th>Placa / bodega</th><th></th></tr></thead><tbody>
+    ${lista.map(s => `<tr><td><b>${s.id}</b></td><td>${esc(s.fechaServicio || '')} ${esc(s.horaServicio || '')}</td><td>${esc(s.ciudad)}</td><td>${esc(s.cliente)}</td><td>${esc(s.proveedor)}</td><td>${esc(s.servicio)}</td><td class="num">${s.numAux ?? '—'}</td><td>${s.tipoRef ? esc(s.tipoRef) + ': ' + esc(s.referencia) : '—'}</td><td><button class="btn" data-conf="${s.id}">Confirmar</button></td></tr>`).join('')
+      || '<tr><td colspan="9" class="muted">No hay solicitudes pendientes de confirmar.</td></tr>'}</tbody></table></div></div>`;
+  document.querySelectorAll('[data-conf]').forEach(b => b.onclick = () => { confId = b.dataset.conf; vConf(); });
+}
+function vConfirmar(id) {
+  const s = db.solicitudes.find(x => x.id === id);
+  if (!s || s.confirmacion || s.anulacion) { confId = null; return vConf(); }
+  $('#main').innerHTML = `<div class="card" style="max-width:760px"><div class="bar"><button class="btn sec" id="volver">← Volver</button>${puedeAnular() ? '<button class="btn sec danger" id="c-anular">Anular solicitud</button>' : ''}</div>
+    <h1 style="margin-top:14px">Confirmar servicio ${s.id}</h1>
+    <div class="info" style="margin-top:8px"><b style="font-size:14px">${esc(s.servicio)}</b><br><span class="muted">${esc(s.proveedor)} · ${esc(s.cliente)} · ${esc(s.ciudad)}<br>
+      ${esc(s.fechaServicio || '')} ${esc(s.horaServicio || '')} · ${s.tipoRef ? esc(s.tipoRef) + ': ' + esc(s.referencia) : ''}</span></div>
+    <div class="grid">
+      <div><label>Auxiliares solicitados</label><input value="${s.numAux ?? ''}" disabled></div>
+      <div><label>Auxiliares que llegaron *</label><input id="c-llegaron" type="number" min="0" max="${s.numAux}" step="1" inputmode="numeric"></div>
+      <div class="full" id="c-aviso"></div>
+      <div class="full"><button type="button" class="btn sec" id="c-desc-btn">Generar descuento</button>
+        <div id="c-desc" class="info" hidden>
+          <label style="display:flex;gap:8px;align-items:flex-start;font-weight:600;margin:0 0 8px"><input type="radio" name="c-dt" value="TARDE" style="width:auto;margin-top:3px"> 1. Llegada tarde (descuenta el 10 % del valor)</label>
+          <label style="display:flex;gap:8px;align-items:flex-start;font-weight:600;margin:0 0 8px"><input type="radio" name="c-dt" value="CANC" style="width:auto;margin-top:3px"> 2. Cancelación (el total de la solicitud cambia al valor que anotes)</label>
+          <div id="c-tarde-box" hidden><label>¿A cuántos auxiliares se aplica el 10 %? <span class="muted">(vacío = a todos los que llegaron)</span></label><input id="c-tarde-n" type="number" min="1" step="1" inputmode="numeric" placeholder="Todos"></div>
+          <div id="c-canc-box" hidden><label>Nuevo total de la solicitud ($) *</label><input id="c-canc" type="number" min="0" step="1" inputmode="numeric" placeholder="Ej. 150000"></div>
+          <div id="c-desc-res" style="margin-top:8px"></div>
+          <button type="button" class="btn sec" id="c-desc-quitar" style="margin-top:8px">Quitar descuento</button>
+        </div></div>
+      <div class="full"><label>Soporte (foto o documento) <span id="c-sop-obl">*</span></label><input id="c-archivo" type="file" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx"><p class="muted">Foto, PDF, Word o Excel. Máximo 5 MB; las fotos se reducen solas.</p><div id="c-prev"></div></div>
+      <div class="full"><label>Observaciones <span id="c-obl" class="muted">(opcional)</span></label><textarea id="c-obs" rows="3" maxlength="500"></textarea></div>
+    </div>
+    <button class="btn full" id="c-ok" disabled>Confirmar servicio</button><div class="err" id="err"></div></div>`;
+  let dt = '';
+  const pedido = s.tarifa != null ? s.tarifa * s.numAux : null;
+  const val = () => {
+    const n = $('#c-llegaron').value, ll = Number(n), dif = n !== '' && ll !== s.numAux;
+    $('#c-canc-box').hidden = dt !== 'CANC'; $('#c-tarde-box').hidden = dt !== 'TARDE';
+    const base = s.tarifa != null && n !== '' ? s.tarifa * ll : null;
+    const vc = $('#c-canc').value, vcn = Number(vc);
+    let descOk = true, res = '';
+    if (dt === 'TARDE') {
+      const tn = $('#c-tarde-n').value, nT = tn === '' ? ll : Number(tn);
+      descOk = base != null && Number.isInteger(nT) && nT >= 1 && nT <= ll;
+      const dsc = descOk ? Math.round(s.tarifa * nT * .1) : 0;
+      res = base == null ? '<span class="muted">Escribe primero cuántos auxiliares llegaron.</span>'
+        : !descOk ? `<span style="color:var(--danger)">Escribe un número de auxiliares entre 1 y ${ll}.</span>`
+        : `Valor ${cop(base)} − 10 % de ${nT} de ${ll} auxiliar(es) (${cop(dsc)}) = <b>${cop(base - dsc)}</b>`;
+    } else if (dt === 'CANC') {
+      descOk = vc !== '' && Number.isInteger(vcn) && vcn >= 0;
+      res = descOk ? `El total pasa de ${cop(pedido)} a <b>${cop(vcn)}</b>` : '<span class="muted">Anota el nuevo total (entero, 0 o más).</span>';
+    }
+    $('#c-desc-res').innerHTML = res;
+    $('#c-sop-obl').textContent = dt === 'CANC' ? '(opcional en cancelación)' : '*';
+    $('#c-desc-btn').textContent = dt ? 'Descuento: ' + (dt === 'TARDE' ? 'llegada tarde' : 'cancelación') : 'Generar descuento';
+    const ok = n !== '' && Number.isInteger(ll) && ll >= 0 && ll <= s.numAux && descOk && (dt === 'CANC' || $('#c-archivo').files.length) && (!dif || $('#c-obs').value.trim());
+    $('#c-aviso').innerHTML = n === '' ? '' : (ll > s.numAux || ll < 0 || !Number.isInteger(ll)) ? `<div class="warn">${ll > s.numAux ? `El número de auxiliares que llegaron no puede ser mayor al solicitado (<b>${s.numAux}</b>).` : 'Escribe un número entero de 0 en adelante.'}</div>` : dif
+      ? `<div class="warn">Llegaron <b>${ll}</b> de <b>${s.numAux}</b> solicitados (faltan ${s.numAux - ll}). Explica el motivo en observaciones.</div>`
+      : '<div class="info" style="margin:0">Llegó la cantidad completa.</div>';
+    $('#c-obl').textContent = dif ? '(obligatorio: la cantidad no coincide)' : '(opcional)';
+    $('#c-ok').disabled = !ok;
+  };
+  ['#c-llegaron', '#c-archivo', '#c-obs', '#c-canc', '#c-tarde-n'].forEach(i => { $(i).oninput = val; $(i).onchange = val; });
+  $('#c-desc-btn').onclick = () => { $('#c-desc').hidden = !$('#c-desc').hidden; };
+  document.querySelectorAll('[name=c-dt]').forEach(r => r.onchange = () => { dt = r.value; val(); });
+  $('#c-desc-quitar').onclick = () => { dt = ''; document.querySelectorAll('[name=c-dt]').forEach(r => r.checked = false); $('#c-canc').value = ''; $('#c-tarde-n').value = ''; $('#c-desc').hidden = true; val(); };
+  let prevUrl = null;
+  $('#c-archivo').addEventListener('change', () => {
+    if (prevUrl) URL.revokeObjectURL(prevUrl);
+    const f = $('#c-archivo').files[0];
+    if (!f) { prevUrl = null; return $('#c-prev').innerHTML = ''; }
+    prevUrl = URL.createObjectURL(f);
+    $('#c-prev').innerHTML = `<div class="prev-box" style="margin-top:8px">${previaHTML(prevUrl, f.name, f.type)}</div><p class="muted">Vista previa de «${esc(f.name)}» (${(f.size / 1024).toFixed(0)} KB). Revísalo antes de confirmar.</p>`;
+  });
+  $('#volver').onclick = () => { confId = null; vConf(); };
+  if ($('#c-anular')) $('#c-anular').onclick = () => accionAnular(id);
+  $('#c-ok').onclick = async () => {
+    $('#c-ok').disabled = true;
+    const err = await confirmarSolicitud(id, { llegaron: $('#c-llegaron').value, observaciones: $('#c-obs').value.trim(), descuento: dt ? { tipo: dt, valor: $('#c-canc').value, cantidad: $('#c-tarde-n').value } : null, archivo: $('#c-archivo').files[0] || null });
+    if (err) { $('#err').textContent = err; return val(); }
+    confId = null; toast('Servicio ' + id + ' confirmado'); pintarApp();
+  };
+}
+// ---------- Documento «Solicitud de servicio» (para enviar al cliente) ----------
+let ds = { cliente: '', desde: '', hasta: '', tarifas: true };
+function dsLista() {
+  return solicitudesVisibles().filter(s => s.cliente === ds.cliente && s.fechaServicio
+    && (!ds.desde || s.fechaServicio >= ds.desde) && (!ds.hasta || s.fechaServicio <= ds.hasta))
+    .sort((x, y) => (x.fechaServicio + x.horaServicio).localeCompare(y.fechaServicio + y.horaServicio));
+}
+function vDocSol() {
+  const lista = ds.cliente ? dsLista() : [];
+  const clientes = [...new Set(solicitudesVisibles().map(s => s.cliente))].sort((a, b) => a.localeCompare(b, 'es'));
+  $('#main').innerHTML = `<div class="card"><h1>Solicitud de servicio</h1>
+    <p class="muted">Genera el documento para enviar al cliente: qué servicios se solicitan, para cuándo y en qué cantidad. Se filtra por la <b>fecha del servicio</b>.</p>
+    <div class="filters" style="max-width:900px">
+      <div style="grid-column:span 2"><label>Cliente *</label><select id="d-cli">${opts(clientes, ds.cliente, clientes.length ? 'Selecciona el cliente…' : 'Aún no hay solicitudes')}</select></div>
+      <div><label>Servicio desde</label><input type="date" id="d-desde" value="${ds.desde}"></div>
+      <div><label>Servicio hasta</label><input type="date" id="d-hasta" value="${ds.hasta}"></div>
+    </div>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:600;margin:0 0 14px"><input type="checkbox" id="d-tar" style="width:auto" ${ds.tarifas ? 'checked' : ''}> Incluir tarifas y totales en el documento</label>
+    ${ds.cliente ? `<p class="muted">${lista.length} servicio(s) para ${esc(ds.cliente)}${ds.desde || ds.hasta ? ' en el rango elegido' : ''}.</p>` : ''}
+    ${lista.length ? `<div class="tw"><table><thead><tr><th>N.º</th><th>Para cuándo</th><th>Ciudad</th><th>Proveedor</th><th>Servicio</th><th class="num">Cant.</th><th>Placa / bodega</th></tr></thead><tbody>
+      ${lista.map(s => `<tr><td>${s.id}${s.anulacion ? ' <span class="pill off">Anulada</span>' : ''}</td><td>${esc(s.fechaServicio)} ${esc(s.horaServicio)}</td><td>${esc(s.ciudad)}</td><td>${esc(s.proveedor)}</td><td>${esc(s.servicio)}</td><td class="num">${s.numAux}</td><td>${esc(s.tipoRef)}: ${esc(s.referencia)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    <button class="btn full" id="d-gen" ${lista.length ? '' : 'disabled'}>Generar documento (imprimir o guardar como PDF)</button></div>`;
+  $('#d-cli').onchange = e => { ds.cliente = e.target.value; vDocSol(); };
+  $('#d-desde').onchange = e => { ds.desde = e.target.value; vDocSol(); };
+  $('#d-hasta').onchange = e => { ds.hasta = e.target.value; vDocSol(); };
+  $('#d-tar').onchange = e => { ds.tarifas = e.target.checked; };
+  $('#d-gen').onclick = () => abrirDocSol(lista);
+}
+function abrirDocSol(lista) {
+  const u = sesionActual(), t = ds.tarifas;
+  const fmt = f => f ? f.split('-').reverse().join('/') : '';
+  const periodo = ds.desde || ds.hasta ? `${fmt(ds.desde) || '…'} al ${fmt(ds.hasta) || '…'}` : `${fmt(lista[0].fechaServicio)} al ${fmt(lista[lista.length - 1].fechaServicio)}`;
+  const vigentes = lista.filter(activa), hayAnul = lista.some(s => s.anulacion);
+  const totalAux = vigentes.reduce((x, s) => x + s.numAux, 0);
+  const totalVal = vigentes.reduce((x, s) => x + (s.tarifa || 0) * s.numAux, 0);
+  const logo = new URL('logo-integra.png', location.href).href;
+  const css = `body{font-family:Arial,Helvetica,sans-serif;color:#1b1b1b;margin:28px;font-size:12px}
+    .top{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #2f6b1f;padding-bottom:10px}
+    .top img{height:54px}.top h1{margin:0;font-size:20px;color:#2f6b1f;text-align:right}.top p{margin:2px 0 0;text-align:right;color:#555}
+    .datos{display:grid;grid-template-columns:1fr 1fr;gap:6px 24px;margin:14px 0}.datos b{color:#2f6b1f}
+    table{width:100%;border-collapse:collapse;margin-top:8px}th{background:#2f6b1f;color:#fff;font-size:11px;text-align:left}
+    th,td{border:1px solid #cfd8c4;padding:6px 7px;vertical-align:top}.n{text-align:right;white-space:nowrap}tr.tot td{font-weight:bold;background:#eef7e0}
+      .txt{margin:14px 0}.pie{margin-top:22px;font-size:10px;color:#666}
+    tr.anu td{color:#888}tr.anu td:not(:nth-child(4)){text-decoration:line-through}.anm{margin-top:4px;color:#b42318;font-size:11px;text-decoration:none}
+    @media print{body{margin:14mm}}`;
+  const filas = lista.map(s => { const an = s.anulacion; return `<tr class="${an ? 'anu' : ''}"><td>${esc(s.id)}</td><td>${esc(fmt(s.fechaServicio))}<br>${esc(s.horaServicio)}</td><td>${esc(s.ciudad)}</td><td>${esc(s.servicio)}${s.observaciones ? `<br><i>${esc(s.observaciones)}</i>` : ''}${an ? `<div class="anm"><b>ANULADA</b> el ${esc(fechaHora(an.at))} por ${esc(an.usuarioNombre)}.<br>Motivo: ${esc(an.motivo)}</div>` : ''}</td><td class="n">${s.numAux}</td><td>${esc(s.tipoRef)}: ${esc(s.referencia)}</td>${t ? `<td class="n">${cop(s.tarifa)}</td><td class="n">${an ? '—' : cop((s.tarifa || 0) * s.numAux)}</td>` : ''}</tr>`; }).join('');
+  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Solicitud de servicio - ${esc(ds.cliente)}</title><style>${css}</style></head><body>
+    <div class="top"><img src="${logo}" alt="Integra"><div><h1>SOLICITUD DE SERVICIO</h1><p>Servicios complementarios</p></div></div>
+    <div class="datos"><div><b>Cliente:</b> ${esc(ds.cliente)}</div><div><b>Fecha de emisión:</b> ${esc(fmt(fechaISO(Date.now())))}</div>
+      <div><b>Servicios para el período:</b> ${esc(periodo)}</div><div><b>Emitido por:</b> ${esc(u.nombre)}</div></div>
+    <p class="txt">Por medio del presente se solicita la prestación de los servicios complementarios relacionados a continuación, para las fechas, horas y cantidades indicadas.</p>
+    <table><thead><tr><th>N.º</th><th>Para cuándo</th><th>Ciudad</th><th>Servicio</th><th class="n">Cantidad (auxiliares)</th><th>Placa / bodega</th>${t ? '<th class="n">Tarifa unitaria (sin IVA)</th><th class="n">Total (sin IVA)</th>' : ''}</tr></thead>
+      <tbody>${filas}<tr class="tot"><td colspan="4">TOTAL${hayAnul ? ' (sin solicitudes anuladas)' : ''}</td><td class="n">${totalAux}</td><td></td>${t ? `<td></td><td class="n">${cop(totalVal)}</td>` : ''}</tr></tbody></table>
+    <p class="pie">Documento generado el ${esc(fechaHora(Date.now()))} por ${esc(u.correo)}.${t ? ' Valores sin IVA.' : ''}${hayAnul ? ' Las solicitudes anuladas se muestran como referencia y no suman al total.' : ''}</p></body></html>`;
+  const w = window.open('', '_blank');
+  if (!w) return toast('El navegador bloqueó la ventana. Permite ventanas emergentes para este sitio.');
+  w.document.open(); w.document.write(html); w.document.close();
+  const imprimir = () => { w.focus(); w.print(); };
+  const img = w.document.querySelector('img');
+  if (img && !img.complete) { img.onload = img.onerror = imprimir; } else setTimeout(imprimir, 300);
+}
+
+// ---------- Carga masiva ----------
+const sinAcento = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
+function buscar(lista, v) { const k = sinAcento(v); return lista.find(x => sinAcento(x) === k) || null; }
+function aFecha(v) {
+  if (typeof v === 'number' && v > 20000 && v < 80000) { const d = new Date(Math.round((Math.floor(v) - 25569) * 864e5)); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0'); }
+  const t = String(v).trim(); let m;
+  if ((m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) var [y, mo, d] = [m[1], m[2], m[3]];
+  else if ((m = t.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/))) var [d, mo, y] = [m[1], m[2], m[3]];
+  else return null;
+  const f = new Date(+y, +mo - 1, +d);
+  if (f.getFullYear() !== +y || f.getMonth() !== +mo - 1 || f.getDate() !== +d) return null;
+  return y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+}
+function aHora(v) {
+  if (typeof v === 'number' && v >= 0 && v < 1) { const mi = Math.round(v * 1440) % 1440; return String(Math.floor(mi / 60)).padStart(2, '0') + ':' + String(mi % 60).padStart(2, '0'); }
+  const m = String(v).trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (!m || +m[1] > 23 || +m[2] > 59) return null;
+  return m[1].padStart(2, '0') + ':' + m[2];
+}
+function validarFila(f) {
+  const e = [];
+  const ciudad = buscar(CIUDADES, f[0]); if (!ciudad) e.push('Ciudad no válida');
+  const cliente = buscar(CLIENTES, f[1]); if (!cliente) e.push('Cliente no está en la lista');
+  const proveedor = buscar(PROVEEDORES, f[2]); if (!proveedor) e.push('Proveedor debe ser MK o SOPORTE OPERATIVO');
+  let servicio = null;
+  if (ciudad && proveedor) {
+    servicio = buscar(serviciosPara(proveedor, ciudad).map(s => s.servicio), f[3]);
+    if (!servicio) e.push(`«${String(f[3]).trim() || 'vacío'}» no existe para ${proveedor} en ${ciudad}`);
+  }
+  const n = Number(f[4]); if (!(Number.isInteger(n) && n >= 1)) e.push('N° de auxiliares debe ser un entero ≥ 1');
+  const fecha = aFecha(f[5]); if (!fecha) e.push('Fecha inválida (AAAA-MM-DD)');
+  const hora = aHora(f[6]); if (!hora) e.push('Hora inválida (HH:MM)');
+  const tipoRef = buscar(['PLACA', 'BODEGA'], f[7]); if (!tipoRef) e.push('Tipo debe ser PLACA o BODEGA');
+  let ref = String(f[8] ?? '').trim();
+  if (tipoRef === 'PLACA') ref = ref.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!ref) e.push('Falta la placa o bodega');
+  return { e, v: { ciudad, cliente, proveedor, servicio, numAux: n, fecha, hora, tipoRef, referencia: ref, observaciones: String(f[9] ?? '').trim().slice(0, 500) } };
+}
+let masiva = null;
+function vMasiva() {
+  const m = masiva;
+  $('#main').innerHTML = `<div class="card"><h1>Carga masiva de solicitudes</h1>
+    <p class="muted">1) Descarga la plantilla y llénala (una fila por solicitud, máx. 500). 2) Súbela aquí y revisa la vista previa. 3) Si todo está correcto, carga.</p>
+    <div class="bar" style="justify-content:flex-start;margin-top:12px"><a class="btn sec" href="plantilla-carga-masiva.xlsx" download="PLANTILLA CARGA MASIVA SOLICITUDES.xlsx">Descargar plantilla</a>
+    <input id="m-file" type="file" accept=".xlsx,.xls,.csv" style="max-width:340px"></div>
+    <div id="m-res" style="margin-top:16px"></div></div>`;
+  $('#m-file').onchange = async e => {
+    const file = e.target.files[0]; if (!file) return;
+    try {
+      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+      const ws = wb.Sheets['SOLICITUDES'] || wb.Sheets[wb.SheetNames.find(n => n !== 'INSTRUCCIONES') || wb.SheetNames[0]];
+      const filas = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' }).slice(1)
+        .map((f, i) => ({ n: i + 2, f })).filter(x => x.f.slice(0, 10).some(c => String(c).trim() !== ''));
+      if (!filas.length) { masiva = null; return pintarMasiva('<div class="warn">El archivo no tiene filas para cargar.</div>'); }
+      if (filas.length > 500) { masiva = null; return pintarMasiva('<div class="warn">Máximo 500 filas por carga.</div>'); }
+      masiva = filas.map(x => ({ n: x.n, ...validarFila(x.f) }));
+      pintarMasiva();
+    } catch (err) { masiva = null; pintarMasiva('<div class="warn">No se pudo leer el archivo. Usa la plantilla en formato .xlsx.</div>'); }
+  };
+  if (m) pintarMasiva();
+}
+function pintarMasiva(aviso) {
+  const r = $('#m-res');
+  if (aviso) return r.innerHTML = aviso;
+  const malas = masiva.filter(x => x.e.length), buenas = masiva.length - malas.length;
+  r.innerHTML = `${malas.length ? `<div class="warn"><b>${malas.length}</b> fila(s) con error. Corrige el archivo y vuelve a subirlo: no se carga nada hasta que todas estén correctas.</div>`
+      : `<div class="info" style="margin:0">Las <b>${buenas}</b> filas están correctas y listas para cargar.</div>`}
+    <div class="tw" style="margin-top:12px"><table><thead><tr><th>Fila</th><th>Estado</th><th>Ciudad</th><th>Cliente</th><th>Proveedor</th><th>Tipo de servicio</th><th class="num">Aux.</th><th>Fecha / hora</th><th>Placa / bodega</th></tr></thead><tbody>
+    ${masiva.map(x => `<tr><td>${x.n}</td><td>${x.e.length ? `<span class="pill off">Error</span><br><span class="muted" style="color:var(--danger)">${x.e.map(esc).join('<br>')}</span>` : '<span class="pill">OK</span>'}</td>
+      <td>${esc(x.v.ciudad)}</td><td>${esc(x.v.cliente)}</td><td>${esc(x.v.proveedor)}</td><td>${esc(x.v.servicio)}</td><td class="num">${x.v.numAux || ''}</td><td>${esc(x.v.fecha)} ${esc(x.v.hora)}</td><td>${esc(x.v.tipoRef)} ${esc(x.v.referencia)}</td></tr>`).join('')}</tbody></table></div>
+    <button class="btn full" id="m-ok" ${malas.length ? 'disabled' : ''}>Cargar ${masiva.length} solicitudes</button>`;
+  $('#m-ok').onclick = () => {
+    const cant = masiva.length;
+    masiva.forEach(x => crearSolicitud(x.v));
+    masiva = null; vista = 'lista'; toast(cant + ' solicitudes cargadas. Quedan pendientes de confirmar.'); pintarApp();
+  };
+}
+function descargar(hoja, cab, filas) {
+  const ws = XLSX.utils.aoa_to_sheet([cab, ...filas]);
+  ws['!cols'] = cab.map(() => ({ wch: 24 }));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, hoja);
+  XLSX.writeFile(wb, `Servicios complementarios - ${hoja} ${fechaISO(Date.now())}.xlsx`);
+}
+
+// ---------- Usuarios (admin) ----------
+function vUsuarios() {
+  $('#main').innerHTML = `<div class="card"><h1>Usuarios</h1><p class="muted">Quien se registra aquí puede ingresar con su correo y clave.</p>
+    <form id="f-user" class="grid" autocomplete="off">
+      <div><label>Nombre</label><input id="u-nombre" required></div>
+      <div><label>Correo</label><input id="u-correo" type="email" required></div>
+      <div><label>Clave inicial (mín. 6)</label><input id="u-clave" type="text" minlength="6" required></div>
+      <div><label>Rol</label><select id="u-rol"><option value="crea_confirma">Crea y confirma (crea, confirma y anula)</option><option value="aprobador">Aprueba (aprueba lo ya confirmado)</option><option value="admin">Administrador (todo: usuarios, reportes, borrar)</option></select></div>
+      <div class="full"><button class="btn">Crear usuario</button><div class="err" id="err"></div></div></form>
+    <div class="tw" style="margin-top:12px"><table><thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Creado</th><th>Estado</th><th></th></tr></thead><tbody>
+    ${db.usuarios.map(u => `<tr><td>${esc(u.nombre)}</td><td>${esc(u.correo)}</td><td>${ROLES[u.rol] || u.rol}</td><td>${fechaHora(u.creado)}<br><span class="muted">por ${esc(u.creadoPor)}</span></td>
+      <td><span class="pill ${u.activo ? '' : 'off'}">${u.activo ? 'Activo' : 'Desactivado'}</span></td>
+      <td>${u.id === sesionActual().id ? '' : `<button class="btn sec" data-t="${u.id}">${u.activo ? 'Desactivar' : 'Activar'}</button> <button class="btn sec" data-r="${u.id}">Nueva clave</button>`}</td></tr>`).join('')}</tbody></table></div></div>`;
+  $('#f-user').onsubmit = async e => {
+    e.preventDefault();
+    const err = await crearUsuario({ nombre: $('#u-nombre').value, correo: $('#u-correo').value, clave: $('#u-clave').value, rol: $('#u-rol').value });
+    if (err) $('#err').textContent = err; else { toast('Usuario creado'); vUsuarios(); }
+  };
+  document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { const u = db.usuarios.find(x => x.id === b.dataset.t); u.activo = !u.activo; guardarDB(); vUsuarios(); });
+  document.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => {
+    const u = db.usuarios.find(x => x.id === b.dataset.r);
+    const c = prompt('Nueva clave para ' + u.correo + ' (mínimo 6 caracteres):');
+    if (!c) return;
+    if (c.length < 6) return toast('La clave debe tener mínimo 6 caracteres');
+    u.clave = await hashClave(c, u.correo); guardarDB(); toast('Clave actualizada');
+  });
+}
+
+// ---------- Ingresos (admin) ----------
+function vAccesos() {
+  $('#main').innerHTML = `<div class="card"><div class="bar"><div><h1>Ingresos al sistema</h1><p class="muted">Últimos ${db.accesos.length} intentos de ingreso.</p></div>
+    <button class="btn" id="xls" ${db.accesos.length ? '' : 'disabled'}>Descargar Excel</button></div>
+    <div class="tw"><table><thead><tr><th>Fecha y hora</th><th>Correo</th><th>Resultado</th></tr></thead><tbody>
+    ${db.accesos.slice(0, 300).map(a => `<tr><td>${fechaHora(a.at)}</td><td>${esc(a.correo)}</td><td><span class="pill ${a.resultado === 'OK' ? '' : 'off'}">${a.resultado}</span></td></tr>`).join('')}</tbody></table></div></div>`;
+  $('#xls').onclick = () => descargar('Ingresos', ['Fecha', 'Hora', 'Correo', 'Resultado'],
+    db.accesos.map(a => [fechaISO(a.at), new Date(a.at).toLocaleTimeString('es-CO'), a.correo, a.resultado]));
+}
+
+boot();
