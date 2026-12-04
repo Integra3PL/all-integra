@@ -405,13 +405,24 @@ function vDocSol() {
   $('#d-tar').onchange = e => { ds.tarifas = e.target.checked; };
   $('#d-gen').onclick = () => abrirDocSol(lista);
 }
+// Valor vigente de una solicitud: si ya fue confirmada, el total confirmado (con llegada tarde o cancelación); si no, tarifa × solicitados
+const valorSol = s => s.confirmacion && s.confirmacion.totalConfirmado != null ? s.confirmacion.totalConfirmado : (s.tarifa || 0) * s.numAux;
+const notaConf = s => {
+  const c = s.confirmacion; if (!c) return '';
+  const d = c.descuento;
+  if (d?.tipo === 'CANC') return 'Cancelación: valor ajustado';
+  const p = [];
+  if (c.llegaron !== s.numAux) p.push(`Llegaron ${c.llegaron} de ${s.numAux}`);
+  if (d?.tipo === 'TARDE') p.push(`Llegada tarde: 10 % de descuento a ${d.cantidad}`);
+  return p.join(' · ');
+};
 function abrirDocSol(lista) {
   const u = sesionActual(), t = ds.tarifas;
   const fmt = f => f ? f.split('-').reverse().join('/') : '';
   const periodo = ds.desde || ds.hasta ? `${fmt(ds.desde) || '…'} al ${fmt(ds.hasta) || '…'}` : `${fmt(lista[0].fechaServicio)} al ${fmt(lista[lista.length - 1].fechaServicio)}`;
   const vigentes = lista.filter(activa), hayAnul = lista.some(s => s.anulacion);
   const totalAux = vigentes.reduce((x, s) => x + s.numAux, 0);
-  const totalVal = vigentes.reduce((x, s) => x + (s.tarifa || 0) * s.numAux, 0);
+  const totalVal = vigentes.reduce((x, s) => x + valorSol(s), 0);
   const logo = new URL('logo-integra.png', location.href).href;
   const css = `body{font-family:Arial,Helvetica,sans-serif;color:#1b1b1b;margin:28px;font-size:12px}
     .top{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #2f6b1f;padding-bottom:10px}
@@ -420,16 +431,16 @@ function abrirDocSol(lista) {
     table{width:100%;border-collapse:collapse;margin-top:8px}th{background:#2f6b1f;color:#fff;font-size:11px;text-align:left}
     th,td{border:1px solid #cfd8c4;padding:6px 7px;vertical-align:top}.n{text-align:right;white-space:nowrap}tr.tot td{font-weight:bold;background:#eef7e0}
       .txt{margin:14px 0}.pie{margin-top:22px;font-size:10px;color:#666}
-    tr.anu td{color:#888}tr.anu td:not(:nth-child(4)){text-decoration:line-through}.anm{margin-top:4px;color:#b42318;font-size:11px;text-decoration:none}
+    tr.anu td{color:#888}tr.anu td:not(:nth-child(4)){text-decoration:line-through}.nc{color:#8a5a00;font-size:11px;font-weight:bold}.anm{margin-top:4px;color:#b42318;font-size:11px;text-decoration:none}
     @media print{body{margin:14mm}}`;
-  const filas = lista.map(s => { const an = s.anulacion; return `<tr class="${an ? 'anu' : ''}"><td>${esc(s.id)}</td><td>${esc(fmt(s.fechaServicio))}<br>${esc(s.horaServicio)}</td><td>${esc(s.ciudad)}</td><td>${esc(s.servicio)}${s.observaciones ? `<br><i>${esc(s.observaciones)}</i>` : ''}${an ? `<div class="anm"><b>ANULADA</b> el ${esc(fechaHora(an.at))} por ${esc(an.usuarioNombre)}.<br>Motivo: ${esc(an.motivo)}</div>` : ''}</td><td class="n">${s.numAux}</td><td>${esc(s.tipoRef)}: ${esc(s.referencia)}</td><td>${esc(s.lugar || '—')}</td><td>${esc(s.manifiesto || '—')}</td>${t ? `<td class="n">${cop(s.tarifa)}</td><td class="n">${an ? '—' : cop((s.tarifa || 0) * s.numAux)}</td>` : ''}</tr>`; }).join('');
+  const filas = lista.map(s => { const an = s.anulacion; return `<tr class="${an ? 'anu' : ''}"><td>${esc(s.id)}</td><td>${esc(fmt(s.fechaServicio))}<br>${esc(s.horaServicio)}</td><td>${esc(s.ciudad)}</td><td>${esc(s.servicio)}${s.observaciones ? `<br><i>${esc(s.observaciones)}</i>` : ''}${!an && notaConf(s) ? `<br><span class="nc">${esc(notaConf(s))}</span>` : ''}${an ? `<div class="anm"><b>ANULADA</b> el ${esc(fechaHora(an.at))} por ${esc(an.usuarioNombre)}.<br>Motivo: ${esc(an.motivo)}</div>` : ''}</td><td class="n">${s.numAux}</td><td>${esc(s.tipoRef)}: ${esc(s.referencia)}</td><td>${esc(s.lugar || '—')}</td><td>${esc(s.manifiesto || '—')}</td>${t ? `<td class="n">${cop(s.tarifa)}</td><td class="n">${an ? '—' : cop(valorSol(s))}</td>` : ''}</tr>`; }).join('');
   const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Solicitud de servicio - ${esc(ds.cliente)}</title><style>${css}</style></head><body>
     <div class="top"><img src="${logo}" alt="Integra"><div><h1>SOLICITUD DE SERVICIO</h1><p>Servicios complementarios</p></div></div>
     <div class="datos"><div><b>Cliente:</b> ${esc(ds.cliente)}</div><div><b>Fecha de emisión:</b> ${esc(fmt(fechaISO(Date.now())))}</div>
       <div><b>Servicios para el período:</b> ${esc(periodo)}</div><div><b>Emitido por:</b> ${esc(u.nombre)}</div></div>
     <p class="txt">Por medio del presente se solicita la prestación de los servicios complementarios relacionados a continuación, para las fechas, horas y cantidades indicadas.</p>
     <table><thead><tr><th>N.º</th><th>Para cuándo</th><th>Ciudad</th><th>Servicio</th><th class="n">Cantidad (auxiliares)</th><th>Placa / bodega</th><th>Lugar de actividad</th><th>N.º manifiesto</th>${t ? '<th class="n">Tarifa unitaria (sin IVA)</th><th class="n">Total (sin IVA)</th>' : ''}</tr></thead>
-      <tbody>${filas}<tr class="tot"><td colspan="4">TOTAL${hayAnul ? ' (sin solicitudes anuladas)' : ''}</td><td class="n">${totalAux}</td><td></td>${t ? `<td></td><td class="n">${cop(totalVal)}</td>` : ''}</tr></tbody></table>
+      <tbody>${filas}<tr class="tot"><td colspan="4">TOTAL${hayAnul ? ' (sin solicitudes anuladas)' : ''}</td><td class="n">${totalAux}</td><td></td><td></td><td></td>${t ? `<td></td><td class="n">${cop(totalVal)}</td>` : ''}</tr></tbody></table>
     <p class="pie">Documento generado el ${esc(fechaHora(Date.now()))} por ${esc(u.correo)}.${t ? ' Valores sin IVA.' : ''}${hayAnul ? ' Las solicitudes anuladas se muestran como referencia y no suman al total.' : ''}</p></body></html>`;
   const w = window.open('', '_blank');
   if (!w) return toast('El navegador bloqueó la ventana. Permite ventanas emergentes para este sitio.');
