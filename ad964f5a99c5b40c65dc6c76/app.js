@@ -27,9 +27,21 @@ const primeraVista = () => puedeCrear() ? 'nueva' : 'aprob';
 const esAdmin = () => sesionActual().rol === 'admin';
 const activa = s => !s.anulacion;
 
-function boot() {
-  cargarDB();
-  if (!db.usuarios.length) return pintarPrimerAdmin();
+async function boot() {
+  try {
+    await sincronizar();
+    if (sesionActual()) { vista = primeraVista(); return pintarApp(); }
+    if (!await hayUsuarios()) return pintarPrimerAdmin();
+    pintarLogin();
+  } catch (e) {
+    cajaLogin('Servicios Complementarios', esc(mensajeError(e)), '<button class="btn full">Reintentar</button>');
+    $('#f-acceso').onsubmit = ev => { ev.preventDefault(); location.reload(); };
+  }
+}
+// Antes de cambiar de pantalla se traen los datos del servidor, para ver lo que hicieron otros
+async function irA(v) {
+  vista = v;
+  try { await sincronizar(); } catch (e) { toast(mensajeError(e)); }
   if (!sesionActual()) return pintarLogin();
   pintarApp();
 }
@@ -60,7 +72,8 @@ function pintarPrimerAdmin() {
     e.preventDefault();
     const err = await crearUsuario({ nombre: $('#nombre').value, correo: $('#correo').value, clave: $('#clave').value, rol: 'admin' });
     if (err) return $('#err').textContent = err;
-    await iniciarSesion($('#correo').value, $('#clave').value);
+    const mal = await iniciarSesion($('#correo').value, $('#clave').value);
+    if (mal) return $('#err').textContent = mal;
     pintarApp();
   };
 }
@@ -83,8 +96,8 @@ function pintarApp() {
       <div class="who"><b>${esc(u.nombre)}</b><br><span class="muted" style="color:inherit;opacity:.7">${esc(u.correo)} · ${ROLES[u.rol]}</span>
         <button class="btn sec" id="salir" style="color:inherit;border-color:rgba(255,255,255,.25)">Cerrar sesión</button></div></aside>
     <main class="main" id="main"></main></div>`;
-  document.querySelectorAll('.nav').forEach(b => b.onclick = () => { vista = b.dataset.v; pintarApp(); });
-  $('#salir').onclick = () => { cerrarSesion(); boot(); };
+  document.querySelectorAll('.nav').forEach(b => b.onclick = () => irA(b.dataset.v));
+  $('#salir').onclick = async () => { await cerrarSesion(); boot(); };
   ({ nueva: vNueva, masiva: vMasiva, conf: vConf, aprob: vAprob, lista: vLista, docsol: vDocSol, usuarios: vUsuarios, accesos: vAccesos })[vista]();
 }
 
@@ -141,8 +154,10 @@ function vNueva() {
   ['#f-num', '#f-fecha', '#f-hora', '#f-tipo', '#f-ref', '#f-lugar', '#f-man', '#f-obs'].forEach(id => { $(id).oninput = refrescar; $(id).onchange = refrescar; });
   $('#f-ref').oninput = () => { if (form.tipoRef === 'PLACA') $('#f-ref').value = $('#f-ref').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); refrescar(); };
   $('#f-serv').onchange = () => { form.servicio = $('#f-serv').value; refrescar(); };
-  $('#guardar').onclick = () => {
-    const r = crearSolicitud(form);
+  $('#guardar').onclick = async () => {
+    $('#guardar').disabled = true;
+    let r;
+    try { r = await crearSolicitud(form); } catch (e) { $('#guardar').disabled = false; return toast(mensajeError(e)); }
     form = formVacio();
     toast('Solicitud ' + r.id + ' guardada. Queda pendiente de confirmar.');
     vNueva();
@@ -204,19 +219,19 @@ function accionesCelda(s) {
     + (puedeAnular() && activa(s) && !s.aprobacion ? `<button class="btn sec" data-anular="${s.id}">Anular</button> ` : '')
     + (esAdmin() ? `<button class="btn sec danger" data-borrar="${s.id}">Borrar</button>` : '');
 }
-function accionAnular(id, volver) {
+async function accionAnular(id, volver) {
   const motivo = prompt('Anular la solicitud ' + id + '. Escribe el motivo (obligatorio):');
   if (motivo === null) return;
-  const err = anularSolicitud(id, motivo.trim());
+  const err = await anularSolicitud(id, motivo.trim());
   if (err) return toast(err);
   confId = null; toast('Solicitud ' + id + ' anulada'); pintarApp();
 }
-function accionAprobar(id) {
+async function accionAprobar(id) {
   const s = db.solicitudes.find(x => x.id === id);
   if (!s) return;
   const obs = prompt(`Aprobar la solicitud ${id}` + (s.confirmacion ? ` (llegaron ${s.confirmacion.llegaron} de ${s.numAux}, total ${cop(s.confirmacion.totalConfirmado)})` : '') + '.\nObservaciones (opcional) — Aceptar para aprobar:');
   if (obs === null) return;
-  const err = aprobarSolicitud(id, obs.trim());
+  const err = await aprobarSolicitud(id, obs.trim());
   if (err) return toast(err);
   toast('Solicitud ' + id + ' aprobada'); pintarApp();
 }
@@ -234,9 +249,10 @@ function previaHTML(url, nombre, tipo) {
   return `<div class="prev-otro">📄 <b>${esc(nombre)}</b><br><span class="muted">Este tipo de archivo no tiene vista previa. Descárgalo para revisarlo.</span></div>`;
 }
 async function verSoporte(id) {
-  const blob = await leerArchivo(id);
+  let blob;
+  try { blob = await leerArchivo(id); } catch (e) { return toast(mensajeError(e)); }
   const s = db.solicitudes.find(x => x.id === id), sop = s?.confirmacion?.soporte;
-  if (!blob) return toast('No se encontró el soporte en este navegador.');
+  if (!blob) return toast('No se encontró el soporte.');
   const url = URL.createObjectURL(blob), nombre = sop?.nombre || 'soporte';
   const m = document.createElement('div'); m.className = 'modal';
   m.innerHTML = `<div class="modal-card"><div class="bar"><div><b>Soporte de ${esc(id)}</b><br><span class="muted">${esc(nombre)}</span></div>
@@ -283,7 +299,7 @@ function vAprob() {
     try {
       const blob = await leerArchivo(s.id);
       if (!box.isConnected) return;
-      if (!blob) return box.innerHTML = '<div class="prev-otro muted">No se encontró el soporte en este navegador.</div>';
+      if (!blob) return box.innerHTML = '<div class="prev-otro muted">No se encontró el soporte.</div>';
       const url = URL.createObjectURL(blob); urlsAprob.push(url);
       box.innerHTML = previaHTML(url, s.confirmacion.soporte.nombre, blob.type || s.confirmacion.soporte.tipo)
         + `<a class="btn sec" style="margin:8px" href="${url}" download="${esc(s.confirmacion.soporte.nombre)}">Descargar</a>`;
@@ -522,9 +538,10 @@ function pintarMasiva(aviso) {
     ${masiva.map(x => `<tr><td>${x.n}</td><td>${x.e.length ? `<span class="pill off">Error</span><br><span class="muted" style="color:var(--danger)">${x.e.map(esc).join('<br>')}</span>` : '<span class="pill">OK</span>'}</td>
       <td>${esc(x.v.ciudad)}</td><td>${esc(x.v.cliente)}</td><td>${esc(x.v.proveedor)}</td><td>${esc(x.v.servicio)}</td><td class="num">${x.v.numAux || ''}</td><td>${esc(x.v.fecha)} ${esc(x.v.hora)}</td><td>${esc(x.v.tipoRef)} ${esc(x.v.referencia)}</td><td>${esc(x.v.lugar)}</td><td>${esc(x.v.manifiesto || '—')}</td></tr>`).join('')}</tbody></table></div>
     <button class="btn full" id="m-ok" ${malas.length ? 'disabled' : ''}>Cargar ${masiva.length} solicitudes</button>`;
-  $('#m-ok').onclick = () => {
+  $('#m-ok').onclick = async () => {
     const cant = masiva.length;
-    masiva.forEach(x => crearSolicitud(x.v));
+    $('#m-ok').disabled = true;
+    try { await crearSolicitudes(masiva.map(x => x.v)); } catch (e) { $('#m-ok').disabled = false; return toast(mensajeError(e)); }
     masiva = null; vista = 'lista'; toast(cant + ' solicitudes cargadas. Quedan pendientes de confirmar.'); pintarApp();
   };
 }
@@ -556,13 +573,13 @@ function vUsuarios() {
   document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { const u = db.usuarios.find(x => x.id === b.dataset.t);
     if (u.activo && u.rol === 'admin' && db.usuarios.filter(x => x.activo && x.rol === 'admin').length < 2) return toast('Debe quedar al menos un administrador activo');
     if (u.activo && !confirm('¿Desactivar a ' + u.correo + '? No podrá ingresar hasta que lo actives de nuevo.')) return;
-    u.activo = !u.activo; guardarDB(); toast(u.activo ? 'Usuario activado' : 'Usuario desactivado'); vUsuarios(); });
+    activarUsuario(u.id, !u.activo).then(err => { if (err) return toast(err); toast(u.activo ? 'Usuario desactivado' : 'Usuario activado'); vUsuarios(); }); });
   document.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => {
     const u = db.usuarios.find(x => x.id === b.dataset.r);
     const c = prompt('Nueva clave para ' + u.correo + ' (mínimo 6 caracteres):');
     if (!c) return;
     if (c.length < 6) return toast('La clave debe tener mínimo 6 caracteres');
-    u.clave = await hashClave(c, u.correo); guardarDB(); toast('Clave actualizada');
+    toast(await cambiarClave(u.id, c) || 'Clave actualizada');
   });
 }
 

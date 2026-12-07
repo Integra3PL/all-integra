@@ -1,97 +1,113 @@
-// Almacenamiento y sesión. MODO LOCAL: todo queda en el navegador (localStorage).
-// Para compartir datos entre usuarios hay que cambiar esta capa por un servidor/Firebase;
-// el resto de la app solo usa las funciones de este archivo.
-const DB_KEY = 'serv_compl_db_v1';
-const SES_KEY = 'serv_compl_sesion_v1';
+// Datos y sesión en Supabase (compartidos entre todos los equipos).
+// Los permisos por rol los aplica el servidor (supabase/*.sql); aquí solo se guarda una copia en memoria.
+const SUPA_URL = 'https://tebwqemuhbqanoxxlwde.supabase.co';
+const SUPA_KEY = 'sb_publishable_-G2vUAuLBAug_MqsDhMIsQ_B4PxzZl8';   // clave pública, hecha para ir en la app
+// La sesión dura lo que dure la pestaña
+const sb = window.supabase.createClient(SUPA_URL, SUPA_KEY, { auth: { storage: window.sessionStorage } });
 
-let db = null;
-
-function cargarDB() {
-  try { db = JSON.parse(localStorage.getItem(DB_KEY)) || null; } catch (e) { db = null; }
-  if (!db) db = { usuarios: [], solicitudes: [], accesos: [], seq: 0 };
-  // Migración de roles antiguos: «usuario» y «confirmador» pasan a «crea_confirma»
-  db.usuarios.forEach(u => { if (u.rol === 'usuario' || u.rol === 'confirmador') u.rol = 'crea_confirma'; });
-}
-function guardarDB() {
-  try { localStorage.setItem(DB_KEY, JSON.stringify(db)); } catch (e) { alert('No se pudo guardar en el navegador.'); }
-}
-
-async function hashClave(clave, correo) {
-  const data = new TextEncoder().encode('sc::' + correo.toLowerCase() + '::' + clave);
-  const buf = await crypto.subtle.digest('SHA-256', data);
-  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
-}
+let db = { usuarios: [], solicitudes: [], accesos: [] };
+let yo = null;
 
 const normCorreo = c => String(c || '').trim().toLowerCase();
-const correoValido = c => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c);
+const mensajeError = e => /fetch|network/i.test(e?.message || '') ? 'No hay conexión con el servidor. Intenta de nuevo.' : (e?.message || 'No se pudo completar la operación.');
+function revisar(r) { if (r.error) throw new Error(mensajeError(r.error)); return r.data; }
+async function intentar(fn) { try { return await fn() || null; } catch (e) { return mensajeError(e); } }
 
-async function crearUsuario({ nombre, correo, clave, rol }) {
-  correo = normCorreo(correo);
-  if (!nombre.trim()) return 'Escribe el nombre.';
-  if (!correoValido(correo)) return 'El correo no es válido.';
-  if (clave.length < 6) return 'La clave debe tener mínimo 6 caracteres.';
-  if (db.usuarios.some(u => u.correo === correo)) return 'Ya existe un usuario con ese correo.';
-  db.usuarios.push({
-    id: 'u' + Date.now().toString(36), nombre: nombre.trim(), correo, rol: rol || 'crea_confirma',
-    activo: true, clave: await hashClave(clave, correo), creado: Date.now(), creadoPor: sesionActual()?.correo || 'inicial'
+async function todas(tabla, orden) {   // el servidor entrega máximo 1000 filas por consulta
+  const out = [];
+  for (let i = 0; ; i += 1000) {
+    const d = revisar(await sb.from(tabla).select('*').order(orden, { ascending: false }).order('id').range(i, i + 999));
+    out.push(...d);
+    if (d.length < 1000) return out;
+  }
+}
+const aUsuario = p => ({ id: p.id, nombre: p.nombre, correo: p.correo, rol: p.rol, activo: p.activo, creado: p.creado, creadoPor: p.creado_por });
+
+// Trae los datos vigentes del servidor. Si no hay sesión o el usuario fue desactivado, deja yo = null.
+async function sincronizar() {
+  const { session } = revisar(await sb.auth.getSession());
+  const perfil = session ? revisar(await sb.from('perfiles').select('*').eq('id', session.user.id).maybeSingle()) : null;
+  if (!perfil || !perfil.activo) {
+    if (session) await sb.auth.signOut({ scope: 'local' });
+    yo = null; db = { usuarios: [], solicitudes: [], accesos: [] };
+    return;
+  }
+  yo = aUsuario(perfil);
+  const admin = yo.rol === 'admin';
+  const [sols, usus, accs] = await Promise.all([
+    todas('solicitudes', 'creado'),
+    admin ? todas('perfiles', 'creado') : [],
+    admin ? sb.from('accesos').select('*').order('at', { ascending: false }).limit(1000).then(revisar) : []
+  ]);
+  db = { solicitudes: sols.map(r => r.datos), usuarios: usus.map(aUsuario).reverse(), accesos: accs };
+}
+async function hayUsuarios() { return revisar(await sb.rpc('hay_usuarios')); }
+const sesionActual = () => yo;
+
+function crearUsuario({ nombre, correo, clave, rol }) {
+  return intentar(async () => {
+    const base = { p_nombre: nombre.trim(), p_correo: normCorreo(correo), p_clave: clave };
+    revisar(yo ? await sb.rpc('crear_usuario', { ...base, p_rol: rol || 'crea_confirma' }) : await sb.rpc('primer_admin', base));
+    if (yo) await sincronizar();
   });
-  guardarDB();
-  return null;
+}
+function activarUsuario(id, activo) {
+  return intentar(async () => { revisar(await sb.rpc('activar_usuario', { p_id: id, p_activo: activo })); await sincronizar(); });
+}
+function cambiarClave(id, clave) {
+  return intentar(async () => { revisar(await sb.rpc('cambiar_clave', { p_id: id, p_clave: clave })); });
 }
 
-function sesionActual() {
-  const id = sessionStorage.getItem(SES_KEY);
-  return db.usuarios.find(u => u.id === id && u.activo) || null;
-}
-
-async function iniciarSesion(correo, clave) {
+const registrarAcceso = (correo, resultado) => sb.from('accesos').insert({ correo, resultado });   // si falla, no impide entrar
+function iniciarSesion(correo, clave) {
   correo = normCorreo(correo);
-  const u = db.usuarios.find(x => x.correo === correo);
-  const ok = u && u.clave === await hashClave(clave, correo);
-  db.accesos.unshift({ at: Date.now(), correo, resultado: !ok ? 'FALLIDO' : (u.activo ? 'OK' : 'DESACTIVADO') });
-  db.accesos.length = Math.min(db.accesos.length, 2000);
-  guardarDB();
-  if (!ok) return 'Correo o clave incorrectos.';
-  if (!u.activo) return 'Este usuario está desactivado. Contacta al administrador.';
-  sessionStorage.setItem(SES_KEY, u.id);
-  return null;
+  return intentar(async () => {
+    const r = await sb.auth.signInWithPassword({ email: correo, password: clave });
+    if (r.error) {
+      if (!/invalid login/i.test(r.error.message)) throw r.error;
+      await registrarAcceso(correo, 'FALLIDO');
+      return 'Correo o clave incorrectos.';
+    }
+    const p = revisar(await sb.from('perfiles').select('activo').eq('id', r.data.user.id).maybeSingle());
+    await registrarAcceso(correo, p?.activo ? 'OK' : 'DESACTIVADO');
+    await sincronizar();
+    if (!yo) return 'Este usuario está desactivado. Contacta al administrador.';
+  });
 }
-function cerrarSesion() { sessionStorage.removeItem(SES_KEY); }
+async function cerrarSesion() { await sb.auth.signOut({ scope: 'local' }); yo = null; db = { usuarios: [], solicitudes: [], accesos: [] }; }
 
-function crearSolicitud({ ciudad, cliente, proveedor, servicio, numAux, fecha, hora, tipoRef, referencia, lugar, manifiesto, observaciones }) {
-  const u = sesionActual();
-  if (!['admin', 'crea_confirma'].includes(u.rol)) throw new Error('Tu usuario no puede crear solicitudes.');
-  if (!String(lugar || '').trim()) throw new Error('El lugar de actividad es obligatorio.');
+function datosSolicitud({ ciudad, cliente, proveedor, servicio, numAux, fecha, hora, tipoRef, referencia, lugar, manifiesto, observaciones }) {
   const s = serviciosPara(proveedor, ciudad).find(x => x.servicio === servicio);
-  db.seq += 1;
-  const reg = {
-    id: 'SC-' + String(db.seq).padStart(4, '0'),
-    creado: Date.now(), usuarioCorreo: u.correo, usuarioNombre: u.nombre,
+  return {
     ciudad, cliente, proveedor, servicio,
     numAux: Number(numAux), fechaServicio: fecha, horaServicio: hora, tipoRef, referencia, lugar: (lugar || '').trim(), manifiesto: manifiesto || '', observaciones,
     tarifa: s ? s.tarifa : null,
     total: s ? s.tarifa * Number(numAux) : null
   };
-  db.solicitudes.unshift(reg);
-  guardarDB();
-  return reg;
+}
+// El número, la fecha y el creador los asigna el servidor
+async function crearSolicitud(form) {
+  const id = revisar(await sb.rpc('crear_solicitud', { p: datosSolicitud(form) }));
+  await sincronizar().catch(() => {});   // ya quedó guardada: no mostrar error si solo falla el refresco
+  return { id };
+}
+// Carga masiva: se guardan todas o ninguna
+async function crearSolicitudes(lista) {
+  revisar(await sb.rpc('crear_solicitudes', { p: lista.map(datosSolicitud) }));
+  await sincronizar().catch(() => {});
 }
 
-// ---------- Soportes (fotos/documentos) en IndexedDB, separados del resto de datos ----------
-function abrirArchivos() {
-  return new Promise((ok, mal) => {
-    const rq = indexedDB.open('serv_compl_archivos', 1);
-    rq.onupgradeneeded = () => rq.result.createObjectStore('a');
-    rq.onsuccess = () => ok(rq.result); rq.onerror = () => mal(rq.error);
-  });
-}
-async function guardarArchivo(id, blob) {
-  const d = await abrirArchivos();
-  return new Promise((ok, mal) => { const t = d.transaction('a', 'readwrite'); t.objectStore('a').put(blob, id); t.oncomplete = ok; t.onerror = () => mal(t.error); });
-}
+// ---------- Soportes (fotos/documentos) en almacenamiento privado ----------
+const BUCKET = 'soportes';
 async function leerArchivo(id) {
-  const d = await abrirArchivos();
-  return new Promise((ok, mal) => { const r = d.transaction('a').objectStore('a').get(id); r.onsuccess = () => ok(r.result); r.onerror = () => mal(r.error); });
+  const ruta = db.solicitudes.find(x => x.id === id)?.confirmacion?.soporte?.ruta;
+  return ruta ? revisar(await sb.storage.from(BUCKET).download(ruta)) : null;
+}
+// Agrega confirmación, aprobación o anulación; el servidor valida el rol y el estado
+async function marcar(s, campo, valor) {
+  const d = revisar(await sb.from('solicitudes').update({ datos: { ...s, [campo]: valor } }).eq('id', s.id).select('id'));
+  if (!d.length) throw new Error('No se encontró la solicitud.');
+  await sincronizar().catch(() => {});
 }
 // Las fotos se reducen (máx. 1600 px, JPG) para que no llenen el almacenamiento
 async function prepararSoporte(file) {
@@ -121,7 +137,6 @@ async function confirmarSolicitud(id, { llegaron, observaciones, archivo, descue
   if (archivo) {
     p = await prepararSoporte(archivo);
     if (p.blob.size > 5 * 1024 * 1024) return 'El soporte pesa más de 5 MB. Sube un archivo más liviano.';
-    try { await guardarArchivo(id, p.blob); } catch (e) { return 'No se pudo guardar el soporte en el navegador.'; }
   }
   // Descuento: llegada tarde = 10 % del valor (tarifa × llegaron); cancelación = el total pasa al valor anotado
   let total = s.tarifa != null ? s.tarifa * Number(llegaron) : null, desc = null;
@@ -132,13 +147,18 @@ async function confirmarSolicitud(id, { llegaron, observaciones, archivo, descue
   } else if (descuento?.tipo === 'CANC') {
     desc = { tipo: 'CANC', base: s.tarifa != null ? s.tarifa * s.numAux : null }; total = Number(descuento.valor);
   }
-  s.confirmacion = {
-    at: Date.now(), usuarioCorreo: u.correo, usuarioNombre: u.nombre, llegaron: Number(llegaron), observaciones,
-    totalConfirmado: total, descuento: desc,
-    soporte: p ? { nombre: p.nombre, tipo: p.tipo, bytes: p.blob.size } : null
-  };
-  guardarDB();
-  return null;
+  return intentar(async () => {
+    let ruta = null;
+    if (p) {
+      ruta = `${id}/${Date.now()}`;
+      revisar(await sb.storage.from(BUCKET).upload(ruta, p.blob, { contentType: p.tipo }));
+    }
+    await marcar(s, 'confirmacion', {
+      at: Date.now(), usuarioCorreo: u.correo, usuarioNombre: u.nombre, llegaron: Number(llegaron), observaciones,
+      totalConfirmado: total, descuento: desc,
+      soporte: p ? { nombre: p.nombre, tipo: p.tipo, bytes: p.blob.size, ruta } : null
+    });
+  });
 }
 
 // Anular: «crea y confirma» o administrador; no si ya fue aprobada. No se puede deshacer.
@@ -150,19 +170,18 @@ function anularSolicitud(id, motivo) {
   if (s.anulacion) return 'La solicitud ya está anulada.';
   if (s.aprobacion) return 'Una solicitud aprobada no se puede anular.';
   if (!motivo) return 'El motivo de la anulación es obligatorio.';
-  s.anulacion = { at: Date.now(), usuarioCorreo: u.correo, usuarioNombre: u.nombre, motivo, estadoAntes: s.confirmacion ? 'CONFIRMADA' : 'PENDIENTE' };
-  guardarDB();
-  return null;
+  return intentar(() => marcar(s, 'anulacion', { at: Date.now(), usuarioCorreo: u.correo, usuarioNombre: u.nombre, motivo, estadoAntes: s.confirmacion ? 'CONFIRMADA' : 'PENDIENTE' }));
 }
 // Borrar: solo el administrador, cualquier solicitud (también elimina su soporte)
 async function borrarSolicitud(id) {
   if (sesionActual().rol !== 'admin') return 'Solo el administrador puede borrar registros.';
-  const i = db.solicitudes.findIndex(x => x.id === id);
-  if (i < 0) return 'No se encontró la solicitud.';
-  db.solicitudes.splice(i, 1);
-  guardarDB();
-  try { const d = await abrirArchivos(); d.transaction('a', 'readwrite').objectStore('a').delete(id); } catch (e) { /* sin soporte */ }
-  return null;
+  const ruta = db.solicitudes.find(x => x.id === id)?.confirmacion?.soporte?.ruta;
+  return intentar(async () => {
+    const d = revisar(await sb.from('solicitudes').delete().eq('id', id).select('id'));
+    if (!d.length) return 'No se encontró la solicitud.';
+    if (ruta) await sb.storage.from(BUCKET).remove([ruta]);
+    await sincronizar().catch(() => {});
+  });
 }
 
 // Aprobar: «aprueba» o administrador, solo después de la confirmación
@@ -174,7 +193,5 @@ function aprobarSolicitud(id, observaciones) {
   if (s.anulacion) return 'La solicitud está anulada.';
   if (!s.confirmacion) return 'Primero debe estar confirmada.';
   if (s.aprobacion) return 'La solicitud ya fue aprobada.';
-  s.aprobacion = { at: Date.now(), usuarioCorreo: u.correo, usuarioNombre: u.nombre, observaciones: observaciones || '' };
-  guardarDB();
-  return null;
+  return intentar(() => marcar(s, 'aprobacion', { at: Date.now(), usuarioCorreo: u.correo, usuarioNombre: u.nombre, observaciones: observaciones || '' }));
 }
