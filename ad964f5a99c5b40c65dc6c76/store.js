@@ -144,7 +144,7 @@ const estadoDe = s => s.anulacion ? 'ANULADA' : s.aprobacion ? 'APROBADA' : s.co
 async function confirmarSolicitud(id, { llegaron, observaciones, archivo, descuento }) {
   const u = sesionActual();
   const s = db.solicitudes.find(x => x.id === id);
-  if (!['admin', 'crea_confirma'].includes(u.rol)) return 'Tu usuario no puede confirmar.';
+  if (!['admin', 'crea_confirma', 'aprobador'].includes(u.rol)) return 'Tu usuario no puede confirmar.';
   if (!s || s.confirmacion || s.anulacion) return 'Esta solicitud ya fue confirmada o anulada.';
   if (!Number.isInteger(Number(llegaron)) || Number(llegaron) < 0 || Number(llegaron) > s.numAux) return 'El número de auxiliares que llegaron no puede ser mayor al solicitado.';
   const sinSoporte = descuento?.tipo === 'CANC' && !archivo;   // en cancelación el soporte es opcional
@@ -180,7 +180,7 @@ async function confirmarSolicitud(id, { llegaron, observaciones, archivo, descue
 // Anular: «crea y confirma» o administrador; no si ya fue aprobada. No se puede deshacer.
 function anularSolicitud(id, motivo) {
   const u = sesionActual();
-  if (!['admin', 'crea_confirma'].includes(u.rol)) return 'Solo quien confirma o el administrador puede anular solicitudes.';
+  if (!['admin', 'crea_confirma', 'aprobador'].includes(u.rol)) return 'Solo quien confirma o el administrador puede anular solicitudes.';
   const s = db.solicitudes.find(x => x.id === id);
   if (!s) return 'No se encontró la solicitud.';
   if (s.anulacion) return 'La solicitud ya está anulada.';

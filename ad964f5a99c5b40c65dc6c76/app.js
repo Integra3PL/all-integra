@@ -17,13 +17,13 @@ const formVacio = () => ({ ciudad: '', cliente: '', proveedor: '', servicio: '',
 let form = formVacio();
 let filtro = { desde: '', hasta: '', usuario: '', proveedor: '', cliente: '', ciudad: '' };
 
-// Roles: «Crea y confirma», «Aprueba» y Administrador
+// Roles: «Crea y confirma», «Aprueba» (también crea y confirma) y Administrador
 const ROLES = { admin: 'Administrador', crea_confirma: 'Crea y confirma', aprobador: 'Aprueba' };
-const puedeCrear = () => ['admin', 'crea_confirma'].includes(sesionActual().rol);
-const puedeConfirmar = () => ['admin', 'crea_confirma'].includes(sesionActual().rol);
-const puedeAnular = () => ['admin', 'crea_confirma'].includes(sesionActual().rol);   // quien confirma o el administrador
+const puedeCrear = () => ['admin', 'crea_confirma', 'aprobador'].includes(sesionActual().rol);
+const puedeConfirmar = () => ['admin', 'crea_confirma', 'aprobador'].includes(sesionActual().rol);
+const puedeAnular = () => ['admin', 'crea_confirma', 'aprobador'].includes(sesionActual().rol);   // quien puede confirmar
 const puedeAprobar = () => ['admin', 'aprobador'].includes(sesionActual().rol);
-const primeraVista = () => puedeCrear() ? 'nueva' : 'aprob';
+const primeraVista = () => sesionActual().rol === 'aprobador' ? 'aprob' : 'nueva';
 const esAdmin = () => sesionActual().rol === 'admin';
 const activa = s => !s.anulacion;
 
@@ -630,7 +630,7 @@ function vUsuarios() {
       <div><label>Nombre</label><input id="u-nombre" required></div>
       <div><label>Correo</label><input id="u-correo" type="email" required></div>
       <div><label>Clave inicial (mín. 6)</label><input id="u-clave" type="text" minlength="6" required></div>
-      <div><label>Rol</label><select id="u-rol"><option value="crea_confirma">Crea y confirma (crea, confirma y anula)</option><option value="aprobador">Aprueba (aprueba lo ya confirmado)</option><option value="admin">Administrador (todo: usuarios, reportes, borrar)</option></select></div>
+      <div><label>Rol</label><select id="u-rol"><option value="crea_confirma">Crea y confirma (crea, confirma y anula)</option><option value="aprobador">Aprueba (crea, confirma, anula y aprueba)</option><option value="admin">Administrador (todo: usuarios, reportes, borrar)</option></select></div>
       <div class="full"><button class="btn">Crear usuario</button><div class="err" id="err"></div></div></form>
     <div class="tw" style="margin-top:12px"><table><thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Creado</th><th>Estado</th><th></th></tr></thead><tbody>
     ${db.usuarios.map(u => `<tr><td>${esc(u.nombre)}</td><td>${esc(u.correo)}</td><td>${ROLES[u.rol] || u.rol}</td><td>${fechaHora(u.creado)}<br><span class="muted">por ${esc(u.creadoPor)}</span></td>
