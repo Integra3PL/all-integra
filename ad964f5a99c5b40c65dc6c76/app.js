@@ -479,7 +479,7 @@ function vDocSol() {
     ${ds.cliente ? `<p class="muted">${lista.length} servicio(s) para ${esc(ds.cliente)}${ds.desde || ds.hasta ? ' en el rango elegido' : ''}.</p>` : ''}
     ${lista.length ? `<div class="tw"><table><thead><tr><th>N.º</th><th>Para cuándo</th><th>Ciudad</th><th>Proveedor</th><th>Servicio</th><th class="num">Cant.</th><th>Placa / bodega</th><th>Lugar de actividad</th><th>N.º manifiesto</th></tr></thead><tbody>
       ${lista.map(s => `<tr><td>${s.id}${s.anulacion ? ' <span class="pill off">Anulada</span>' : ''}</td><td>${esc(s.fechaServicio)} ${esc(s.horaServicio)}</td><td>${esc(s.ciudad)}</td><td>${esc(s.proveedor)}</td><td>${esc(s.servicio)}</td><td class="num">${s.numAux}</td><td>${esc(s.tipoRef)}: ${esc(s.referencia)}</td><td>${esc(s.lugar || '—')}</td><td>${esc(s.manifiesto || '—')}</td></tr>`).join('')}</tbody></table></div>` : ''}
-    <button class="btn full" id="d-gen" ${lista.length ? '' : 'disabled'}>Generar documento (imprimir o guardar como PDF)</button></div>`;
+    <button class="btn full" id="d-gen" ${lista.length ? '' : 'disabled'}>Ver documento (descargar PDF o imprimir)</button></div>`;
   $('#d-cli').onchange = e => { ds.cliente = e.target.value; vDocSol(); };
   $('#d-desde').onchange = e => { ds.desde = e.target.value; vDocSol(); };
   $('#d-hasta').onchange = e => { ds.hasta = e.target.value; vDocSol(); };
@@ -519,22 +519,41 @@ function abrirDocSol(lista) {
     th,td{border:1px solid #cfd8c4;padding:6px 7px;vertical-align:top}.n{text-align:right;white-space:nowrap}tr.tot td{font-weight:bold;background:#eef7e0}
       .txt{margin:14px 0}.pie{margin-top:22px;font-size:10px;color:#666}
     tr.anu td{color:#888}tr.anu td:not(:nth-child(4)){text-decoration:line-through}.apb{color:#2f6b1f;font-size:11px;font-weight:bold}.nc{color:#8a5a00;font-size:11px;font-weight:bold}.anm{margin-top:4px;color:#b42318;font-size:11px;text-decoration:none}
-    @media print{body{margin:14mm}}`;
+    tbody tr:not(.tot) td:first-child{white-space:nowrap}
+    .barra{display:flex;gap:10px;justify-content:flex-end;align-items:center;flex-wrap:wrap;margin-bottom:18px}
+    .barra button{font:bold 14px Arial,sans-serif;padding:10px 18px;border-radius:8px;border:2px solid #2f6b1f;background:#2f6b1f;color:#fff;cursor:pointer}
+    .barra button.sec{background:#fff;color:#2f6b1f}.barra button:disabled{opacity:.6}
+    @media print{body{margin:14mm}.barra{display:none}}`;
+  const nombrePdf = `Solicitud de servicio - ${ds.cliente} ${fechaISO(Date.now())}.pdf`.replace(/[\\/:*?"<>|]/g, '-');
   const filas = lista.map(s => { const an = s.anulacion; return `<tr class="${an ? 'anu' : ''}"><td>${esc(s.id)}</td><td>${esc(fmt(s.fechaServicio))}<br>${esc(s.horaServicio)}</td><td>${esc(s.ciudad)}</td><td>${esc(s.servicio)}${s.observaciones ? `<br><i>${esc(s.observaciones)}</i>` : ''}${!an && notaConf(s) ? `<br><span class="nc">${esc(notaConf(s))}</span>` : ''}${notaAprob(s)}${an ? `<div class="anm"><b>ANULADA</b> el ${esc(fechaHora(an.at))} por ${esc(an.usuarioNombre)}.<br>Motivo: ${esc(an.motivo)}</div>` : ''}</td><td class="n">${s.numAux}</td><td>${esc(s.tipoRef)}: ${esc(s.referencia)}</td><td>${esc(s.lugar || '—')}</td><td>${esc(s.manifiesto || '—')}</td>${t ? `<td class="n">${cop(s.tarifa)}</td><td class="n">${an ? '—' : cop(valorSol(s))}</td>` : ''}</tr>`; }).join('');
-  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Solicitud de servicio - ${esc(ds.cliente)}</title><style>${css}</style></head><body>
+  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Solicitud de servicio - ${esc(ds.cliente)}</title><style>${css}</style></head><body>
+    <div class="barra"><span id="b-aviso"></span><button id="b-pdf">Descargar PDF</button><button id="b-imp" class="sec">Imprimir</button></div>
+    <div id="hoja">
     <div class="top"><img src="${logo}" alt="Integra"><div><h1>SOLICITUD DE SERVICIO</h1><p>Servicios complementarios</p></div></div>
     <div class="datos"><div><b>Cliente:</b> ${esc(ds.cliente)}</div><div><b>Fecha de emisión:</b> ${esc(fmt(fechaISO(Date.now())))}</div>
       <div><b>Servicios para el período:</b> ${esc(periodo)}</div>${encAprob}</div>
     <p class="txt">Por medio del presente se solicita la prestación de los servicios complementarios relacionados a continuación, para las fechas, horas y cantidades indicadas.</p>
     <table><thead><tr><th>N.º</th><th>Para cuándo</th><th>Ciudad</th><th>Servicio</th><th class="n">Cantidad (auxiliares)</th><th>Placa / bodega</th><th>Lugar de actividad</th><th>N.º manifiesto</th>${t ? '<th class="n">Tarifa unitaria (sin IVA)</th><th class="n">Total (sin IVA)</th>' : ''}</tr></thead>
       <tbody>${filas}<tr class="tot"><td colspan="4">TOTAL${hayAnul ? ' (sin solicitudes anuladas)' : ''}</td><td class="n">${totalAux}</td><td></td><td></td><td></td>${t ? `<td></td><td class="n">${cop(totalVal)}</td>` : ''}</tr></tbody></table>
-    <p class="pie">Documento generado el ${esc(fechaHora(Date.now()))}.${t ? ' Valores sin IVA.' : ''}${hayAnul ? ' Las solicitudes anuladas se muestran como referencia y no suman al total.' : ''}</p></body></html>`;
+    <p class="pie">Documento generado el ${esc(fechaHora(Date.now()).replace(/\.$/, ''))}.${t ? ' Valores sin IVA.' : ''}${hayAnul ? ' Las solicitudes anuladas se muestran como referencia y no suman al total.' : ''}</p></div><script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.14.0/dist/html2pdf.bundle.min.js"><\/script></body></html>`;
   const w = window.open('', '_blank');
   if (!w) return toast('El navegador bloqueó la ventana. Permite ventanas emergentes para este sitio.');
   w.document.open(); w.document.write(html); w.document.close();
-  const imprimir = () => { w.focus(); w.print(); };
-  const img = w.document.querySelector('img');
-  if (img && !img.complete) { img.onload = img.onerror = imprimir; } else setTimeout(imprimir, 300);
+  // No imprime solo: el documento queda a la vista con los botones Descargar PDF e Imprimir
+  const bPdf = w.document.getElementById('b-pdf'), aviso = w.document.getElementById('b-aviso');
+  w.document.getElementById('b-imp').onclick = () => { w.focus(); w.print(); };
+  bPdf.onclick = async () => {
+    if (!w.html2pdf) return aviso.textContent = 'Aún se está cargando la descarga. Espera unos segundos e intenta de nuevo.';
+    bPdf.disabled = true; aviso.textContent = 'Generando PDF…';
+    try {
+      await w.html2pdf().set({
+        margin: 8, filename: nombrePdf, image: { type: 'jpeg', quality: .95 }, html2canvas: { scale: 2, useCORS: true },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' }, pagebreak: { mode: ['css', 'legacy'], avoid: 'tr' }
+      }).from(w.document.getElementById('hoja')).save();
+      aviso.textContent = 'PDF descargado.';
+    } catch (e) { aviso.textContent = 'No se pudo generar el PDF. Usa Imprimir y elige «Guardar como PDF».'; }
+    bPdf.disabled = false;
+  };
 }
 
 // ---------- Carga masiva ----------
