@@ -131,11 +131,39 @@ function pintarApp() {
     <aside class="side"><div class="logo-box"><span class="lw"><img src="logo-integra.png" alt="Integra"><i class="hat"></i><i class="hat b"></i></span></div><div class="ttl">Servicios complementarios</div>
       <nav class="navs">${items.map(([k, l]) => `<button class="nav ${vista === k ? 'on' : ''}" data-v="${k}">${l}</button>`).join('')}</nav>
       <div class="who"><b>${esc(u.nombre)}</b><br><span class="muted" style="color:inherit;opacity:.7">${esc(u.correo)} · ${ROLES[u.rol]}</span>
+        <button class="btn sec" id="mi-clave" style="color:inherit;border-color:rgba(255,255,255,.25)">Cambiar mi clave</button>
         <button class="btn sec" id="salir" style="color:inherit;border-color:rgba(255,255,255,.25)">Cerrar sesión</button></div></aside>
     <main class="main" id="main"></main></div>`;
   document.querySelectorAll('.nav').forEach(b => b.onclick = () => irA(b.dataset.v));
+  $('#mi-clave').onclick = ventanaClave;
   $('#salir').onclick = async () => { await cerrarSesion(); boot(); };
   ({ nueva: vNueva, masiva: vMasiva, conf: vConf, aprob: vAprob, lista: vLista, docsol: vDocSol, usuarios: vUsuarios, accesos: vAccesos })[vista]();
+}
+
+// ---------- Cambiar mi clave ----------
+function ventanaClave() {
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = `<form class="card" style="width:100%;max-width:400px;margin:auto"><h1>Cambiar mi clave</h1>
+    <label>Clave actual</label><input id="k-actual" type="password" autocomplete="current-password" required>
+    <label>Clave nueva (mínimo 6 caracteres)</label><input id="k-nueva" type="password" autocomplete="new-password" minlength="6" required>
+    <label>Repite la clave nueva</label><input id="k-repite" type="password" autocomplete="new-password" minlength="6" required>
+    <div class="err" id="k-err"></div>
+    <button class="btn full" id="k-ok">Guardar clave nueva</button>
+    <button type="button" class="btn sec full" id="k-cancelar">Cancelar</button></form>`;
+  document.body.appendChild(m);
+  const q = s => m.querySelector(s);
+  q('#k-cancelar').onclick = () => m.remove();
+  q('form').onsubmit = async e => {
+    e.preventDefault();
+    const nueva = q('#k-nueva').value;
+    if (nueva.length < 6) return q('#k-err').textContent = 'La clave debe tener mínimo 6 caracteres.';
+    if (nueva !== q('#k-repite').value) return q('#k-err').textContent = 'Las dos claves nuevas no coinciden.';
+    q('#k-ok').disabled = true;
+    const err = await cambiarMiClave(q('#k-actual').value, nueva);
+    if (err) { q('#k-ok').disabled = false; return q('#k-err').textContent = err; }
+    m.remove(); toast('Clave actualizada. Úsala la próxima vez que ingreses.');
+  };
+  q('#k-actual').focus();
 }
 
 // ---------- Nueva solicitud ----------
@@ -470,12 +498,18 @@ const notaConf = s => {
   return p.join(' · ');
 };
 function abrirDocSol(lista) {
-  const u = sesionActual(), t = ds.tarifas;
+  const t = ds.tarifas;
   const fmt = f => f ? f.split('-').reverse().join('/') : '';
   const periodo = ds.desde || ds.hasta ? `${fmt(ds.desde) || '…'} al ${fmt(ds.hasta) || '…'}` : `${fmt(lista[0].fechaServicio)} al ${fmt(lista[lista.length - 1].fechaServicio)}`;
   const vigentes = lista.filter(activa), hayAnul = lista.some(s => s.anulacion);
   const totalAux = vigentes.reduce((x, s) => x + s.numAux, 0);
   const totalVal = vigentes.reduce((x, s) => x + valorSol(s), 0);
+  // El documento muestra quién aprobó (no quién lo genera). Si todo tiene la misma aprobación va en el encabezado; si no, en cada servicio.
+  const sello = s => s.aprobacion ? `${s.aprobacion.usuarioNombre} el ${fechaHora(s.aprobacion.at)}` : '';
+  const unica = vigentes.length && vigentes.every(s => s.aprobacion && sello(s) === sello(vigentes[0])) ? vigentes[0].aprobacion : null;
+  const encAprob = unica ? `<div><b>Aprobado por:</b> ${esc(unica.usuarioNombre)}</div><div></div><div><b>Fecha y hora de aprobación:</b> ${esc(fechaHora(unica.at))}</div>`
+    : `<div><b>Aprobado por:</b> ${vigentes.some(s => s.aprobacion) ? 'ver en cada servicio' : vigentes.length ? 'pendiente de aprobación' : '—'}</div>`;
+  const notaAprob = s => unica || s.anulacion ? '' : `<br><span class="apb">${s.aprobacion ? 'Aprobado por ' + esc(sello(s)) : 'Pendiente de aprobación'}</span>`;
   const logo = new URL('logo-integra.png', location.href).href;
   const css = `body{font-family:Arial,Helvetica,sans-serif;color:#1b1b1b;margin:28px;font-size:12px}
     .top{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #2f6b1f;padding-bottom:10px}
@@ -484,17 +518,17 @@ function abrirDocSol(lista) {
     table{width:100%;border-collapse:collapse;margin-top:8px}th{background:#2f6b1f;color:#fff;font-size:11px;text-align:left}
     th,td{border:1px solid #cfd8c4;padding:6px 7px;vertical-align:top}.n{text-align:right;white-space:nowrap}tr.tot td{font-weight:bold;background:#eef7e0}
       .txt{margin:14px 0}.pie{margin-top:22px;font-size:10px;color:#666}
-    tr.anu td{color:#888}tr.anu td:not(:nth-child(4)){text-decoration:line-through}.nc{color:#8a5a00;font-size:11px;font-weight:bold}.anm{margin-top:4px;color:#b42318;font-size:11px;text-decoration:none}
+    tr.anu td{color:#888}tr.anu td:not(:nth-child(4)){text-decoration:line-through}.apb{color:#2f6b1f;font-size:11px;font-weight:bold}.nc{color:#8a5a00;font-size:11px;font-weight:bold}.anm{margin-top:4px;color:#b42318;font-size:11px;text-decoration:none}
     @media print{body{margin:14mm}}`;
-  const filas = lista.map(s => { const an = s.anulacion; return `<tr class="${an ? 'anu' : ''}"><td>${esc(s.id)}</td><td>${esc(fmt(s.fechaServicio))}<br>${esc(s.horaServicio)}</td><td>${esc(s.ciudad)}</td><td>${esc(s.servicio)}${s.observaciones ? `<br><i>${esc(s.observaciones)}</i>` : ''}${!an && notaConf(s) ? `<br><span class="nc">${esc(notaConf(s))}</span>` : ''}${an ? `<div class="anm"><b>ANULADA</b> el ${esc(fechaHora(an.at))} por ${esc(an.usuarioNombre)}.<br>Motivo: ${esc(an.motivo)}</div>` : ''}</td><td class="n">${s.numAux}</td><td>${esc(s.tipoRef)}: ${esc(s.referencia)}</td><td>${esc(s.lugar || '—')}</td><td>${esc(s.manifiesto || '—')}</td>${t ? `<td class="n">${cop(s.tarifa)}</td><td class="n">${an ? '—' : cop(valorSol(s))}</td>` : ''}</tr>`; }).join('');
+  const filas = lista.map(s => { const an = s.anulacion; return `<tr class="${an ? 'anu' : ''}"><td>${esc(s.id)}</td><td>${esc(fmt(s.fechaServicio))}<br>${esc(s.horaServicio)}</td><td>${esc(s.ciudad)}</td><td>${esc(s.servicio)}${s.observaciones ? `<br><i>${esc(s.observaciones)}</i>` : ''}${!an && notaConf(s) ? `<br><span class="nc">${esc(notaConf(s))}</span>` : ''}${notaAprob(s)}${an ? `<div class="anm"><b>ANULADA</b> el ${esc(fechaHora(an.at))} por ${esc(an.usuarioNombre)}.<br>Motivo: ${esc(an.motivo)}</div>` : ''}</td><td class="n">${s.numAux}</td><td>${esc(s.tipoRef)}: ${esc(s.referencia)}</td><td>${esc(s.lugar || '—')}</td><td>${esc(s.manifiesto || '—')}</td>${t ? `<td class="n">${cop(s.tarifa)}</td><td class="n">${an ? '—' : cop(valorSol(s))}</td>` : ''}</tr>`; }).join('');
   const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Solicitud de servicio - ${esc(ds.cliente)}</title><style>${css}</style></head><body>
     <div class="top"><img src="${logo}" alt="Integra"><div><h1>SOLICITUD DE SERVICIO</h1><p>Servicios complementarios</p></div></div>
     <div class="datos"><div><b>Cliente:</b> ${esc(ds.cliente)}</div><div><b>Fecha de emisión:</b> ${esc(fmt(fechaISO(Date.now())))}</div>
-      <div><b>Servicios para el período:</b> ${esc(periodo)}</div><div><b>Emitido por:</b> ${esc(u.nombre)}</div></div>
+      <div><b>Servicios para el período:</b> ${esc(periodo)}</div>${encAprob}</div>
     <p class="txt">Por medio del presente se solicita la prestación de los servicios complementarios relacionados a continuación, para las fechas, horas y cantidades indicadas.</p>
     <table><thead><tr><th>N.º</th><th>Para cuándo</th><th>Ciudad</th><th>Servicio</th><th class="n">Cantidad (auxiliares)</th><th>Placa / bodega</th><th>Lugar de actividad</th><th>N.º manifiesto</th>${t ? '<th class="n">Tarifa unitaria (sin IVA)</th><th class="n">Total (sin IVA)</th>' : ''}</tr></thead>
       <tbody>${filas}<tr class="tot"><td colspan="4">TOTAL${hayAnul ? ' (sin solicitudes anuladas)' : ''}</td><td class="n">${totalAux}</td><td></td><td></td><td></td>${t ? `<td></td><td class="n">${cop(totalVal)}</td>` : ''}</tr></tbody></table>
-    <p class="pie">Documento generado el ${esc(fechaHora(Date.now()))} por ${esc(u.correo)}.${t ? ' Valores sin IVA.' : ''}${hayAnul ? ' Las solicitudes anuladas se muestran como referencia y no suman al total.' : ''}</p></body></html>`;
+    <p class="pie">Documento generado el ${esc(fechaHora(Date.now()))}.${t ? ' Valores sin IVA.' : ''}${hayAnul ? ' Las solicitudes anuladas se muestran como referencia y no suman al total.' : ''}</p></body></html>`;
   const w = window.open('', '_blank');
   if (!w) return toast('El navegador bloqueó la ventana. Permite ventanas emergentes para este sitio.');
   w.document.open(); w.document.write(html); w.document.close();

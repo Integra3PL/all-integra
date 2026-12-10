@@ -58,6 +58,22 @@ function cambiarClave(id, clave) {
   return intentar(async () => { revisar(await sb.rpc('cambiar_clave', { p_id: id, p_clave: clave })); });
 }
 
+// Cada usuario cambia su propia clave; primero se comprueba la actual
+function cambiarMiClave(actual, nueva) {
+  return intentar(async () => {
+    const r = await sb.auth.signInWithPassword({ email: yo.correo, password: actual });
+    if (r.error) {
+      if (/invalid login/i.test(r.error.message)) return 'La clave actual no es correcta.';
+      throw r.error;
+    }
+    const c = await sb.auth.updateUser({ password: nueva });
+    if (c.error) {
+      if (/different from the old/i.test(c.error.message)) return 'La clave nueva debe ser distinta de la actual.';
+      throw c.error;
+    }
+  });
+}
+
 const registrarAcceso = (correo, resultado) => sb.from('accesos').insert({ correo, resultado });   // si falla, no impide entrar
 function iniciarSesion(correo, clave) {
   correo = normCorreo(correo);
