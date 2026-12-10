@@ -48,7 +48,7 @@ document.addEventListener('keydown',ev=>{if(ev.key==='F5'||(ev.ctrlKey&&(ev.key=
 document.addEventListener('visibilitychange',()=>{if(document.hidden){const a=document.activeElement;if(a&&a.dataset&&a.dataset.num&&a.blur)a.blur()}});
 (function(){try{localStorage.setItem('ppto27_t','1');localStorage.removeItem('ppto27_t')}catch(e){setTimeout(()=>stamp(false),300)}})();
 const fp=v=>v==null||!isFinite(v)?'':'<span class="'+(v>=0?'dn':'up')+'">'+(v>=0?'+':'')+(v*100).toFixed(1)+'%</span>';
-const rk=(a,i)=>a+'|'+i,finV=(a,i,r)=>isCalc(r)?varFin(r):r.cu.reduce((t,c,k)=>t+apv(a,i,k,c),0),hasR=(a,i)=>{const A=D.areas.find(x=>x.a===a);return !(A&&A.rows[i]&&(isCalc(A.rows[i])||A.rows[i].g==='Personal'))&&S.r[rk(a,i)]!==undefined&&S.r[rk(a,i)]!==''};
+const rk=(a,i)=>a+'|'+i,finV=(a,i,r)=>isCalc(r)?varFin(r):r.cu.reduce((t,c,k)=>t+apv(a,i,k,c),0),hasR=(a,i)=>{const A=D.areas.find(x=>x.a===a);return !(A&&A.rows[i]&&(!A.rows[i].cu.length||isCalc(A.rows[i])||A.rows[i].g==='Personal'))&&S.r[rk(a,i)]!==undefined&&S.r[rk(a,i)]!==''};
 const DEC=['Incluido','Ajustado','Excluido','Pendiente','Cubierto por base'],DCOL={Incluido:'#2e8b57',Ajustado:'#d69a2b',Excluido:'#c0504d',Pendiente:'#6b7785','Cubierto por base':'#4a6fa5'};
 const sk=(a,ix)=>a+'|'+ix;
 function isCalc(r){return r.t==='Variable'&&r.g!=='Serv. Complem Transp'}
@@ -73,6 +73,12 @@ function migMover(){if(S.mv)return;try{localStorage.setItem(K+'_antes_mover',JSO
  Object.entries(quita).forEach(([o,q])=>{if(q>0.999)delete S.r[o];else S.r[o]=String(Math.round(+S.r[o]*(1-q)*10)/10)});
  S.mv=1;try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
 migMover();
+// Solicitudes que ya no van (quedan cubiertas por las reservas de Presidencia)
+D.areas.forEach(A=>{if(A.a==='Tecnología'||A.a==='Infraestructura')A.rows.forEach(r=>{if(r.k==='R'&&/^(Inversión en tecnología nueva|Infraestructura nueva|Otras solicitudes)/.test(r.g)){r.cu=[];r.sol=null;r.fin=0}})});
+// HSEQ: las solicitudes sin cuenta se reemplazan por una reserva de 30 millones
+(function(){const A=D.areas.find(x=>x.a==='HSEQ');A.rows.forEach(r=>{if(r.k==='R'&&/^Otras solicitudes/.test(r.g)){r.cu=[];r.sol=null;r.fin=0}});
+ D.res+=30e6;D.resI.push(['Reserva HSEQ',30e6]);
+ A.rows.push({g:'Reserva HSEQ',t:'Fijo',k:'R',ej:0,fin:30e6,sol:null,cu:[{c:'SIN CUENTA',n:'RESERVA HSEQ',ej:0,fb:30e6,b0:30e6,sl:[],s:0,d:'',fa:30e6,k:'R'}]})})();
 const etq=t=>` <span style="background:#7cc22b;color:#14300a;border-radius:8px;padding:1px 8px;font-size:11px;font-weight:700;white-space:nowrap">${t}</span>`;
 function movBox(A){const tabla=(titulo,col,filas)=>{if(!filas.length)return '';let te=0,ta=0;const h=filas.sort((a,b)=>a[0].localeCompare(b[0],'es')||b[3]-a[3]).map(f=>{te+=f[2];ta+=f[3];return `<tr><td style="text-align:left"><b>${f[0]}</b></td><td style="text-align:left;white-space:normal">${f[1]}</td><td>${M(f[2])}</td><td>${M(f[3])}</td></tr>`}).join('');
   return `<h2 style="margin:14px 0 6px">${titulo}</h2><div class="wrap card"><table><tr><th style="text-align:left">${col}</th><th style="text-align:left">Cuentas</th><th>Ejecutado 2026</th><th>Aprobación 2027</th></tr>${h}<tr class="t"><td>Total</td><td></td><td>${M(te)}</td><td>${M(ta)}</td></tr></table></div>`};
@@ -197,7 +203,7 @@ function esc(){const inc=S.inc!==false;$('tgP').textContent=inc?'Presidencia: IN
  const R=[['Pesimista',D.ing26,0,'var(--pes)'],['Medio',+$('iMed').value,0,'var(--med)'],['Optimista',O,0,'var(--opt)'],['Sin Kabi optimista',O-kab,+$('iRet').value,'var(--r26)']].map(([n,I,ret,c])=>{const k=n==='Sin Kabi optimista'?kab:0,c0=costo(I,fij,0,ret,k),c1=costo(I,fij,dl,ret,k);return{n,I,k,c,u0:I+D.ingno-c0,u1:I+D.ingno-c1,c1}});
  $('kpi').innerHTML=R.map(r=>`<div class="card" style="border-top:3px solid ${r.c}"><h3>${r.n}</h3><div class="big">$${M(r.u1)} M</div><div class="sub">utilidad del período ${inc?'con':'sin'} Presidencia · ingresos $${M(r.I)} M</div><div class="sub">sin cambios de aprobación: $${M(r.u0)} M · margen ${(r.u1/r.I*100).toFixed(1)} %</div></div>`).join('');
  let h='<tr><th>Concepto</th>'+R.map(r=>`<th>${r.n}</th>`).join('')+'</tr>';
- [['Ingresos operacionales',r=>r.I],['Costos, gastos y reservas'+(inc?' (con Presidencia)':' (sin Presidencia)'),r=>r.c1],['  de lo cual 4 reservas de Presidencia',()=>inc?D.res:0],['  de lo cual cambios de aprobación',()=>dl],['Ingresos no operacionales',()=>D.ingno],['UTILIDAD DEL PERÍODO',r=>r.u1]].forEach(([n,f])=>h+=`<tr${n.startsWith('UTIL')?' class="t"':''}><td>${n}</td>${R.map(r=>`<td>${M(f(r))}</td>`).join('')}</tr>`);
+ [['Ingresos operacionales',r=>r.I],['Costos, gastos y reservas'+(inc?' (con Presidencia)':' (sin Presidencia)'),r=>r.c1],['  de lo cual reservas (Presidencia y HSEQ)',()=>inc?D.res:0],['  de lo cual cambios de aprobación',()=>dl],['Ingresos no operacionales',()=>D.ingno],['UTILIDAD DEL PERÍODO',r=>r.u1]].forEach(([n,f])=>h+=`<tr${n.startsWith('UTIL')?' class="t"':''}><td>${n}</td>${R.map(r=>`<td>${M(f(r))}</td>`).join('')}</tr>`);
  $('pyg').innerHTML=h;globalThis._R=R;grpTab(R,fij,dl)}
 const OPENG={};
 function grpTab(R,fij,dl){const dg={},np=S.inc===false,SG='Aprobado por total de área (sin grupo)';D.areas.forEach(A=>{const t=areaTot(A,np);if(t.src==='total del área'){dg[SG]=(dg[SG]||0)+t.pres-t.orig;return}A.rows.forEach((r,i)=>{const v=(!np&&hasR(A.a,i))?+S.r[rk(A.a,i)]*1e6:finV(A.a,i,r);const d=v-origV(r);if(d)dg[r.g]=(dg[r.g]||0)+d})});
