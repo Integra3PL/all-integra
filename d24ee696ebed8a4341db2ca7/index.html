@@ -52,7 +52,7 @@ const rk=(a,i)=>a+'|'+i,finV=(a,i,r)=>isCalc(r)?varFin(r):r.cu.reduce((t,c,k)=>t
 const DEC=['Incluido','Ajustado','Excluido','Pendiente','Cubierto por base'],DCOL={Incluido:'#2e8b57',Ajustado:'#d69a2b',Excluido:'#c0504d',Pendiente:'#6b7785','Cubierto por base':'#4a6fa5'};
 const sk=(a,ix)=>a+'|'+ix;
 function isCalc(r){return r.t==='Variable'&&r.g!=='Serv. Complem Transp'}
-function apv(a,i,k,c){if(c._th)return thv(c);const o=S.c[a+'|'+i+'|'+k];if(o&&o.a!==undefined&&o.a!=='')return +o.a*1e6;const r=D.areas.find(x=>x.a===a).rows[i];return r.t==='Variable'?varCu(c):c.fa}
+function apv(a,i,k,c){if(c._th)return thv(c);const o=S.c[a+'|'+i+'|'+k];if(o&&o.a!==undefined&&o.a!=='')return +o.a*1e6;const r=D.areas.find(x=>x.a===a).rows[i];return c._tx?taxCu(c):r.t==='Variable'?varCu(c):c.fa}
 function effCD(a,i,k,c){const o=S.c[a+'|'+i+'|'+k];return o&&o.d?o.d:c.d}
 // Reorganización: depreciaciones a Financiero y sistemas a Tecnología, conservando de qué área viene cada cuenta
 const normN=n=>String(n).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
@@ -96,6 +96,24 @@ migBaq();
 // Estas no están en las cuentas por área, solo en la base 2026 de los escenarios (valor 2026 + 8 %)
 const NRE=[['Diversos','Ajuste al peso',136.1e6],['Mantenimientos','Fabricación de 3 carrocerías',60.2e6],['Diversos','Gastos de ejercicios anteriores',9.5e6]];
 const nre=g=>NRE.reduce((t,x)=>t+(x[0]===g?x[2]:0),0),NRT=NRE.reduce((t,x)=>t+x[2],0);
+// Impuestos: no van con la ejecución 2026 + IPC. Los que se causan sobre la facturación crecen como el ingreso;
+// los que se causan al gastar (IVA descontable, consumo, 4x1000…) crecen en el mismo % que costos y gastos.
+const NOTA_TX={ing:'Va con los ingresos: se calcula sobre lo ejecutado en 2026 y crece en el mismo % que el ingreso.',gas:'Va con el gasto: se calcula sobre lo ejecutado en 2026 y crece en el mismo % que los costos y gastos.'};
+const TX=(function(){let ing=0,tot=0,gmf=0;const cu=[];D.areas.forEach(A=>A.rows.forEach(r=>r.cu.forEach(c=>{const n=normN(c.n);
+  if(r.g==='Impuestos'){c._tx=/INDUSTRIA Y COMERCIO|AVISOS|BOMBERIL|MINTIC|CRC|ESTAMP|DEPORTE|ELECTRIFICACION/.test(n)?'ing':'gas';tot+=c.ej;if(c._tx==='ing')ing+=c.ej}
+  else if(r.g==='Financieros'&&n.startsWith('GRAVAMEN A LOS MOVIMIENTOS')){c._tx='gas';c._gmf=true;gmf+=c.ej}
+  if(c._tx){c.nota=NOTA_TX[c._tx];cu.push(c)}})));
+ const base=(D.rows.find(r=>r.g==='Impuestos')||{c:0}).c,sh=tot?ing/tot:0;
+ return{ing:base*sh,gas:base*(1-sh),gmf,cu}})();
+// % en que crecen costos y gastos del escenario frente a 2026 (sin impuestos ni reservas)
+function fGasto(I,fij,ret,k,ex){let t=0,b=0;D.rows.forEach(r=>{if(r.g==='Impuestos')return;b+=r.c;if(esVar(r.g)){t+=tvar(r.g,unidX(I,k||0,ex));return}if(r.g==='Personal'){t+=persBase();return}const v=r.c*r.v,f=r.c-v;t+=v*I/D.ing26+f*(1+fij)+(r.g==='Servicios'?D.nom:0)});
+ return(t-TX.gmf*(1+fij)-(ret||0)-NRT)/(b-TX.gmf)}
+// valor de un grupo en un escenario: reemplaza el cálculo general en impuestos y en el 4x1000
+function conImp(g,std,Itot,fij,fg){if(g==='Impuestos')return TX.ing*Itot/D.ing26+TX.gas*fg;if(g==='Financieros')return std+TX.gmf*(fg-(1+fij));return std}
+// en las áreas (escenario Optimista)
+function taxCu(c){const ex=SINEX?0:almEx(2),I=S.opt||D.opt;return c.ej*(c._tx==='ing'?(I+ex)/D.ing26:fGasto(I,ipcG()/100,0,0,ex))}
+function migTx(){if(S.txm)return;S.ob=S.ob||{};D.areas.forEach(A=>A.rows.forEach(r=>r.cu.forEach(c=>{if(!c._tx)return;const k=A.a+'¦'+r.g+'¦'+r.t+'¦'+c.c+'¦'+c.n;if(S.ob[k]!==undefined)S.ob[k]=[c.nota,...S.ob[k]]})));S.txm=1;try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
+migTx();
 function nrTabla(){const f=[...NRE.map(x=>[x[1],x[2],0]),...NRC];let a=0,b=0;const h=f.map(x=>{a+=x[1];b+=x[2];return `<tr><td style="text-align:left">${x[0]}</td><td>${M(x[1])}</td><td>${M(x[2])}</td><td>${M(x[2]-x[1])}</td></tr>`}).join('');
  return `<h2>Partidas no recurrentes</h2><div class="wrap card"><table><tr><th style="text-align:left">Partida</th><th>Antes</th><th>Presupuesto 2027</th><th>Diferencia</th></tr>${h}<tr class="t"><td style="text-align:left">Total</td><td>${M(a)}</td><td>${M(b)}</td><td>${M(b-a)}</td></tr></table></div><p class="sub">Cifras en millones. Aplica a todos los escenarios.</p>`}
 const etq=t=>` <span style="background:#7cc22b;color:#14300a;border-radius:8px;padding:1px 8px;font-size:11px;font-weight:700;white-space:nowrap">${t}</span>`;
@@ -136,7 +154,7 @@ const unidX=(I,k,ex)=>{const u=unid(I,k);u.al+=ex||0;return u};
 let SINEX=false; // true al medir cambios de aprobación (los escenarios ya suman el adicional por su cuenta)
 function varCu(c){return VEJ[c._g]?c.ej*tvar(c._g,unidX(S.opt||D.opt,0,SINEX?0:almEx(2)))/VEJ[c._g]:0}
 function varFin(r){return r.cu.reduce((t,c)=>t+varCu(c),0)}
-function origV(r){if(r.g==='Personal')return r.cu.reduce((t,c)=>t+(c._th?thv(c):c.fa),0);return r.t==='Variable'?varFin(r):r.fin}
+function origV(r){if(r.g==='Personal')return r.cu.reduce((t,c)=>t+(c._th?thv(c):c.fa),0);return r.t==='Variable'?varFin(r):r.fin+r.cu.reduce((t,c)=>t+(c._tx?taxCu(c)-c.fa:0),0)}
 function ai(A,g){const k=A.rows.findIndex(x=>x.g===g&&x.t!=='Variable');return k>=0?k:A.rows.findIndex(x=>x.g===g)}
 function effD(A,ix){const s=A.sols[ix],o=S.d[sk(A.a,ix)];return o?o.d:s.d}
 function effV(A,ix){const s=A.sols[ix],o=S.d[sk(A.a,ix)];return o?+o.v*1e6:s.v}
@@ -209,15 +227,14 @@ function area(A){let h='<tr><th>Grupo</th><th>Tipo</th><th>Ejecutado 2026</th><t
  flush();const t=areaTot(A);t.ej-=resEj(A);if(Math.abs(t.ej)<1)t.ej=0;h+=`<tr class="t"><td>Total ${A.a}</td><td></td><td>${M(t.ej)}</td><td>${t.sol?M(t.sol):'—'}</td><td>${M(t.fin)}</td><td>${M(t.pres)} <span class="sub">(${t.src})</span></td><td>${t.ej?fp(t.pres/t.ej-1):''}</td></tr>`;
  const fx=A.rows.reduce((a,r,i)=>a+(r.t==='Fijo'?finV(A.a,i,r):0),0),vr=A.rows.reduce((a,r,i)=>a+(r.t==='Variable'?finV(A.a,i,r):0),0);
  const nt=(A.a==='Almacenamiento'||A.a==='Flota')?'<div class="note"><b>Todo lo solicitado está aprobado por Financiera</b> (por cuenta, el mayor entre la base del modelo y lo solicitado; editable). Incluye lo de la unidad Almacenamiento que antes estaba bajo Operaciones / Sofía Vargas. Flota (vehículos) y Almacenamiento ahora son áreas separadas. Las solicitudes sin cuenta contable en la base aparecen con cuenta «—».</div>':'';
- const vn=A.rows.some(r=>r.t==='Variable')?`<div class="note"><b>Variables:</b> <b>Fletes</b> se calcula como porcentaje del ingreso de cada unidad en el escenario Optimista ($${M((S.opt||D.opt)+almEx(2))} M${almOn(2)?', con las posiciones nuevas de Almacenamiento':''}); los porcentajes se cambian en la pestaña Supuestos. <b>Servicios complementarios al transporte</b> también arranca calculado con el ingreso, pero <b>sí lo puedes cambiar</b> por cuenta (▸) y en la aprobación de Presidencia. Todo lo demás sube con el IPC del 8 %.</div>`:'';
- const bq=A.a==='Almacenamiento'&&BAQ.antes?`<div class="note"><b>Nueva bodega de Barranquilla:</b> el alquiler de maquinaria y equipo sube 20 %, de $${M(BAQ.antes)} M a $${M(BAQ.despues)} M (+$${M(BAQ.despues-BAQ.antes)} M). Está en el grupo Arrendamientos.</div>`:'';
- return nt+bq+vn+movBox(A)+claseHtml(A)+`<h2 style="margin:14px 0 6px">Por clase y grupo</h2><div class="note">Haz clic en un grupo (▸) para ver el detalle <b>por cuenta</b>: ejecutado, solicitado, decisión y aprobación de Financiera (editable, suma al total).</div><div class="sub" style="margin-bottom:8px">Financiera: fijo $${M(fx)} M · variable $${M(vr)} M</div><div class="wrap card"><table>${h}</table></div>`}
+ const vn=A.rows.some(r=>r.t==='Variable')?`<div class="note"><b>Variables:</b> <b>Fletes</b> se calcula como porcentaje del ingreso de cada unidad en el escenario Optimista ($${M((S.opt||D.opt)+almEx(2))} M${almOn(2)?', con las posiciones nuevas de Almacenamiento':''}); los porcentajes se cambian en la pestaña Supuestos. <b>Servicios complementarios al transporte</b> también arranca calculado con el ingreso, pero <b>sí lo puedes cambiar</b> por cuenta (▸) y en la aprobación de Presidencia. Los impuestos van con el ingreso o con el gasto (ver observaciones); todo lo demás sube con el IPC del 8 %.</div>`:'';
+ return nt+vn+movBox(A)+claseHtml(A)+`<h2 style="margin:14px 0 6px">Por clase y grupo</h2><div class="note">Haz clic en un grupo (▸) para ver el detalle <b>por cuenta</b>: ejecutado, solicitado, decisión y aprobación de Financiera (editable, suma al total).</div><div class="sub" style="margin-bottom:8px">Financiera: fijo $${M(fx)} M · variable $${M(vr)} M</div><div class="wrap card"><table>${h}</table></div>`}
 function almCaja(){return `<div class="card" style="margin:0 0 14px"><h3>Ingreso adicional en Almacenamiento (posiciones nuevas)</h3><div class="sub" style="margin-bottom:8px">Marca en qué escenarios se agrega:</div><div class="ctl" style="margin:0">${ALMN.map((n,k)=>`<button type="button" class="alm" data-k="${k}" style="margin:0;background:${almOn(k)?'#2e8b57':'#6b7785'}">${almOn(k)?'☑':'☐'} ${n}</button>`).join('')}<div><label>Valor por posición al mes ($)</label><input id="almPr" type="text" inputmode="numeric" autocomplete="off" value="${almP().toLocaleString('es-CO')}"></div></div><div class="wrap" style="margin-top:10px"><table><tr><th></th>${ALMM.map(m=>`<th>${m}</th>`).join('')}<th>Año</th></tr><tr><td style="text-align:left">Posiciones</td>${ALMPOS.map(v=>`<td>${v.toLocaleString('es-CO')}</td>`).join('')}<td></td></tr><tr><td style="text-align:left">Ingreso ($ M)</td>${ALMPOS.map(v=>`<td>${M(v*almP())}</td>`).join('')}<td><b>${M(almTot())}</b></td></tr></table></div><div class="sub" style="margin-top:6px">Al marcar un escenario se suma ese ingreso y su costo de servicios complementarios de Almacenamiento (${String(pcv(3)).replace('.',',')} %, pestaña Supuestos). Si marcas <b>Optimista</b>, ese costo también sube el presupuesto de las áreas y del Resumen, que se calculan con ese escenario.</div></div>`}
 function almPinta(){$('almbox').innerHTML=almCaja();
  document.querySelectorAll('button.alm').forEach(b=>b.onclick=()=>{const k=+b.dataset.k;S.alm=S.alm||{};S.alm.on=S.alm.on||[];S.alm.on[k]=!S.alm.on[k];sv();almPinta();supLlenar();tabs()});
  $('almPr').onfocus=e=>e.target.select();
  $('almPr').onchange=e=>{const v=+e.target.value.replace(/,\d{1,2}$/,'').replace(/\D/g,'');S.alm=S.alm||{};if(v>0)S.alm.p=v;else delete S.alm.p;sv();almPinta();supLlenar();tabs()}}
-function costo(I,fij,dl,ret,k,ex){let t=0;D.rows.forEach(r=>{if(esVar(r.g)){t+=tvar(r.g,unidX(I,k||0,ex));return}if(r.g==='Personal'){t+=persBase();return}const v=r.c*r.v,f=r.c-v;t+=v*I/D.ing26+f*(1+fij)+(r.g==='Servicios'?D.nom:0)});return t+(S.inc===false?0:D.res)+dl-ret-NRT}
+function costo(I,fij,dl,ret,k,ex){let t=0;const fg=fGasto(I,fij,ret,k,ex);D.rows.forEach(r=>{if(esVar(r.g)){t+=tvar(r.g,unidX(I,k||0,ex));return}if(r.g==='Personal'){t+=persBase();return}const v=r.c*r.v,f=r.c-v;t+=conImp(r.g,v*I/D.ing26+f*(1+fij)+(r.g==='Servicios'?D.nom:0),I+(ex||0),fij,fg)});return t+(S.inc===false?0:D.res)+dl-ret-NRT}
 function pctTabla(){let h='<tr><th>Rubro</th><th>Se calcula sobre</th><th>%</th><th>Pesimista</th><th>Medio</th><th>Optimista</th><th>Sin Kabi optimista</th></tr>';
  PCN.forEach((n,i)=>h+=`<tr><td style="text-align:left">${n}</td><td style="text-align:left" class="sub">${PCB[i]}</td><td><input class="pi pct" data-pc="${i}" type="text" inputmode="decimal" data-num="1" autocomplete="off" style="width:70px" value="${pcv(i)}"></td>${[0,1,2,3].map(k=>`<td id="pc${i}_${k}"></td>`).join('')}</tr>`);
  return h+`<tr class="t"><td style="text-align:left">Total fletes y serv. complementarios</td><td></td><td></td>${[0,1,2,3].map(k=>`<td id="pcT_${k}"></td>`).join('')}</tr>`}
@@ -243,7 +260,7 @@ const OPENG={};
 function grpTab(R,fij,dl){const dg={},np=S.inc===false,SG='Aprobado por total de área (sin grupo)';SINEX=true;D.areas.forEach(A=>{const t=areaTot(A,np);if(t.src==='total del área'){dg[SG]=(dg[SG]||0)+t.pres-t.orig;return}A.rows.forEach((r,i)=>{const v=(!np&&hasR(A.a,i))?+S.r[rk(A.a,i)]*1e6:finV(A.a,i,r);const d=v-origV(r);if(d)dg[r.g]=(dg[r.g]||0)+d})});SINEX=false;
  const tr=Object.values(D.ret).reduce((a,b)=>a+b,0),sc=tr?(+$('iRet').value)/tr:0;
  const names=new Set(D.rows.map(r=>r.g)),resN=new Set(D.resI.map(x=>x[0]));
- const L=[];D.rows.forEach(r=>{const v=r.c*r.v,f=r.c-v;L.push({g:r.g,c26:r.c,vals:R.map((x,k)=>(esVar(r.g)?tvar(r.g,unidX(x.Ib,x.k,x.ex)):r.g==='Personal'?persBase():v*x.Ib/D.ing26+f*(1+fij)+(r.g==='Servicios'?D.nom:0))-(k===3?(D.ret[r.g]||0)*sc:0)-nre(r.g)+(dg[r.g]||0))})});
+ const L=[];D.rows.forEach(r=>{const v=r.c*r.v,f=r.c-v;L.push({g:r.g,c26:r.c,vals:R.map((x,k)=>(esVar(r.g)?tvar(r.g,unidX(x.Ib,x.k,x.ex)):r.g==='Personal'?persBase():conImp(r.g,v*x.Ib/D.ing26+f*(1+fij)+(r.g==='Servicios'?D.nom:0),x.I,fij,fGasto(x.Ib,fij,k===3?(+$('iRet').value):0,x.k,x.ex)))-(k===3?(D.ret[r.g]||0)*sc:0)-nre(r.g)+(dg[r.g]||0))})});
  Object.keys(dg).filter(g=>!names.has(g)&&!resN.has(g)).forEach(g=>L.push({g,c26:0,vals:R.map(()=>dg[g])}));
  D.resI.forEach(([g,v])=>L.push({g:'* '+g,gk:g,c26:0,vals:R.map(()=>np?0:v+(dg[g]||0))}));
  const tot=[0,0,0,0];let c26=0;L.forEach(l=>{c26+=l.c26;l.vals.forEach((v,k)=>tot[k]+=v)});
@@ -298,7 +315,7 @@ function draw(){tabs();const c=$('c');
  document.querySelectorAll('button.obx').forEach(e=>e.onclick=()=>{obsSet(null,e.dataset.o,L=>{L.splice(+e.dataset.j,1)});draw()});
  document.querySelectorAll('button.oba').forEach(e=>e.onclick=()=>{obsSet(null,e.dataset.o,L=>{L.push('')});draw();const t=[...document.querySelectorAll('textarea.obt')].filter(x=>x.dataset.o===e.dataset.o).pop();if(t)t.focus()});
  if($('bak'))$('bak').onclick=()=>{const b=new Blob([JSON.stringify(S)],{type:'application/json'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download='copia_presupuesto_2027.json';a.click()};
- if($('rst'))$('rst').onchange=ev=>{const f=ev.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{S=JSON.parse(rd.result);['f','d','c','da','ob','r','o'].forEach(k=>S[k]=S[k]||{});migMover();migBaq();sv();draw()}catch(x){alert('Archivo no válido')}};rd.readAsText(f)};
+ if($('rst'))$('rst').onchange=ev=>{const f=ev.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{S=JSON.parse(rd.result);['f','d','c','da','ob','r','o'].forEach(k=>S[k]=S[k]||{});migMover();migBaq();migTx();sv();draw()}catch(x){alert('Archivo no válido')}};rd.readAsText(f)};
  document.querySelectorAll('a.cl').forEach(a=>a.onclick=ev=>{ev.preventDefault();OPENC[a.dataset.k]=!OPENC[a.dataset.k];draw()});
  document.querySelectorAll('a.tp').forEach(a=>a.onclick=ev=>{ev.preventDefault();OPENT[a.dataset.k]=!OPENT[a.dataset.k];draw()});
  document.querySelectorAll('a.tg').forEach(a=>a.onclick=ev=>{ev.preventDefault();const k=a.dataset.k;OPEN[k]=!OPEN[k];draw()});
