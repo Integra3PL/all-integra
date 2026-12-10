@@ -103,8 +103,8 @@ const TX=(function(){let ing=0,tot=0,gmf=0;const cu=[];D.areas.forEach(A=>A.rows
   if(r.g==='Impuestos'){c._tx=/INDUSTRIA Y COMERCIO|AVISOS|BOMBERIL|MINTIC|CRC|ESTAMP|DEPORTE|ELECTRIFICACION/.test(n)?'ing':'gas';tot+=c.ej;if(c._tx==='ing')ing+=c.ej}
   else if(r.g==='Financieros'&&n.startsWith('GRAVAMEN A LOS MOVIMIENTOS')){c._tx='gas';c._gmf=true;gmf+=c.ej}
   if(c._tx){c.nota=NOTA_TX[c._tx];cu.push(c)}})));
- const base=(D.rows.find(r=>r.g==='Impuestos')||{c:0}).c,sh=tot?ing/tot:0;
- return{ing:base*sh,gas:base*(1-sh),gmf,cu}})();
+ // la base de los escenarios es la misma de las áreas (suma de sus cuentas)
+ return{ing,gas:tot-ing,gmf,cu}})();
 // % en que crecen costos y gastos del escenario frente a 2026 (sin impuestos ni reservas)
 function fGasto(I,fij,ret,k,ex){let t=0,b=0;D.rows.forEach(r=>{if(r.g==='Impuestos')return;b+=r.c;if(esVar(r.g)){t+=tvar(r.g,unidX(I,k||0,ex));return}if(r.g==='Personal'){t+=persBase();return}const v=r.c*r.v,f=r.c-v;t+=v*I/D.ing26+f*(1+fij)+(r.g==='Servicios'?D.nom:0)});
  return(t-TX.gmf*(1+fij)-(ret||0)-NRT)/(b-TX.gmf)}
