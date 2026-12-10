@@ -40,11 +40,48 @@ async function boot() {
 }
 // Antes de cambiar de pantalla se traen los datos del servidor, para ver lo que hicieron otros
 async function irA(v) {
-  vista = v;
+  vista = v; porPintar = false;
   try { await sincronizar(); } catch (e) { toast(mensajeError(e)); }
   if (!sesionActual()) return pintarLogin();
   pintarApp();
 }
+
+// ---------- Actualización automática ----------
+// Cada 20 s, y al volver a la pestaña, se trae lo que hicieron otros. Las pantallas con formulario
+// no se repintan (solo los contadores del menú), para no borrar lo que se esté escribiendo.
+let porPintar = false, actualizando = false;
+const datosEnPantalla = () => JSON.stringify(vista === 'accesos' ? db.accesos
+  : vista === 'aprob' ? db.solicitudes.filter(s => s.confirmacion && !s.aprobacion && activa(s)) : db.solicitudes);
+function pintarContadores() {
+  const poner = (v, texto, n) => { const b = document.querySelector(`.nav[data-v="${v}"]`); if (b) b.textContent = texto + (n ? ` (${n})` : ''); };
+  poner('conf', 'Confirmaciones', db.solicitudes.filter(s => !s.confirmacion && activa(s)).length);
+  poner('aprob', 'Por aprobar', db.solicitudes.filter(s => s.confirmacion && !s.aprobacion && activa(s)).length);
+}
+async function actualizarSolo() {
+  if (actualizando || document.hidden || !$('.layout')) return;
+  actualizando = true;
+  try {
+    const antes = datosEnPantalla(), rol = sesionActual()?.rol;
+    await sincronizar();
+    if (!$('.layout')) return;               // cerró sesión mientras se consultaba
+    if (!sesionActual()) return pintarLogin();   // usuario desactivado o sesión vencida
+    if (sesionActual().rol !== rol) return pintarApp();
+    pintarContadores();
+    if (datosEnPantalla() !== antes) porPintar = true;
+    const soloLectura = ['lista', 'aprob', 'accesos'].includes(vista) || (vista === 'conf' && !confId);
+    const enUso = document.querySelector('.modal') || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName);
+    if (porPintar && soloLectura && !enUso) {
+      const y = window.scrollY, x = $('.tw')?.scrollLeft;
+      porPintar = false; pintarApp();
+      if ($('.tw')) $('.tw').scrollLeft = x || 0;
+      window.scrollTo(0, y);
+    }
+  } catch (e) { /* sin conexión: se reintenta en la próxima vuelta */ }
+  finally { actualizando = false; }
+}
+setInterval(actualizarSolo, 20000);
+document.addEventListener('visibilitychange', actualizarSolo);
+window.addEventListener('focus', actualizarSolo);
 
 // ---------- Acceso ----------
 function cajaLogin(titulo, sub, cuerpo) {
