@@ -79,13 +79,14 @@ D.areas.forEach(A=>{if(A.a==='Tecnología'||A.a==='Infraestructura')A.rows.forEa
 (function(){const A=D.areas.find(x=>x.a==='HSEQ');A.rows.forEach(r=>{if(r.k==='R'&&/^Otras solicitudes/.test(r.g)){r.cu=[];r.sol=null;r.fin=0}});
  D.res+=30e6;D.resI.push(['Reserva HSEQ',30e6]);
  A.rows.push({g:'Reserva HSEQ',t:'Fijo',k:'R',ej:0,fin:30e6,sol:null,cu:[{c:'SIN CUENTA',n:'RESERVA HSEQ',ej:0,fb:30e6,b0:30e6,sl:[],s:0,d:'',fa:30e6,k:'R'}]})})();
-// Partidas no recurrentes (decisión del 10-dic): se quitan del presupuesto; averías queda con tope de 100 millones
+// Partidas no recurrentes (decisión del 10-dic): se quitan del presupuesto; averías con tope de 100 millones y reparaciones locativas en 130
 const NRC=[];
 (function(){const cu=[];D.areas.forEach(A=>A.rows.forEach(r=>r.cu.forEach(c=>cu.push(c))));
  const ajusta=(nombre,filtro,meta)=>{const l=cu.filter(c=>filtro(normN(c.n))),antes=l.reduce((t,c)=>t+c.fa,0);if(!antes)return;l.forEach(c=>c.fa=c.fa*meta/antes);NRC.push([nombre,antes,meta])};
  ajusta('Indemnización a terceros',n=>n.startsWith('INDEMNIZACION A TERCEROS'),0);
  ajusta('Gastos no deducibles',n=>n.startsWith('GASTOS NO DEDUCIBLES'),0);
- ajusta('Averías (tope 100 millones)',n=>n==='AVERIAS',100e6)})();
+ ajusta('Averías (tope 100 millones)',n=>n==='AVERIAS',100e6);
+ ajusta('Reparaciones locativas (sin obras)',n=>n==='REPARACIONES LOCATIVAS',130e6)})();
 // Estas no están en las cuentas por área, solo en la base 2026 de los escenarios (valor 2026 + 8 %)
 const NRE=[['Diversos','Ajuste al peso',136.1e6],['Mantenimientos','Fabricación de 3 carrocerías',60.2e6],['Diversos','Gastos de ejercicios anteriores',9.5e6]];
 const nre=g=>NRE.reduce((t,x)=>t+(x[0]===g?x[2]:0),0),NRT=NRE.reduce((t,x)=>t+x[2],0);
