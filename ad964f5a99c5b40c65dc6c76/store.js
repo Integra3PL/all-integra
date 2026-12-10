@@ -54,6 +54,14 @@ function crearUsuario({ nombre, correo, clave, rol }) {
 function activarUsuario(id, activo) {
   return intentar(async () => { revisar(await sb.rpc('activar_usuario', { p_id: id, p_activo: activo })); await sincronizar(); });
 }
+function cambiarRol(id, rol) {
+  return intentar(async () => {
+    const r = await sb.rpc('cambiar_rol', { p_id: id, p_rol: rol });
+    if (r.error && /could not find the function/i.test(r.error.message)) return 'Falta ejecutar en Supabase la actualización para cambiar roles.';
+    revisar(r);
+    await sincronizar().catch(() => {});
+  });
+}
 function cambiarClave(id, clave) {
   return intentar(async () => { revisar(await sb.rpc('cambiar_clave', { p_id: id, p_clave: clave })); });
 }

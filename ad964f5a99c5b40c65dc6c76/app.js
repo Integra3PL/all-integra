@@ -652,7 +652,7 @@ function vUsuarios() {
       <div><label>Rol</label><select id="u-rol"><option value="crea_confirma">Crea y confirma (crea, confirma y anula)</option><option value="aprobador">Aprueba (crea, confirma, anula y aprueba)</option><option value="admin">Administrador (todo: usuarios, reportes, borrar)</option></select></div>
       <div class="full"><button class="btn">Crear usuario</button><div class="err" id="err"></div></div></form>
     <div class="tw" style="margin-top:12px"><table><thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Creado</th><th>Estado</th><th></th></tr></thead><tbody>
-    ${db.usuarios.map(u => `<tr><td>${esc(u.nombre)}</td><td>${esc(u.correo)}</td><td>${ROLES[u.rol] || u.rol}</td><td>${fechaHora(u.creado)}<br><span class="muted">por ${esc(u.creadoPor)}</span></td>
+    ${db.usuarios.map(u => `<tr><td>${esc(u.nombre)}</td><td>${esc(u.correo)}</td><td>${u.id === sesionActual().id ? ROLES[u.rol] : `<select data-rol="${u.id}" aria-label="Rol de ${esc(u.correo)}" style="min-width:170px">${Object.entries(ROLES).map(([k, l]) => `<option value="${k}" ${k === u.rol ? 'selected' : ''}>${l}</option>`).join('')}</select>`}</td><td>${fechaHora(u.creado)}<br><span class="muted">por ${esc(u.creadoPor)}</span></td>
       <td><span class="pill ${u.activo ? '' : 'off'}">${u.activo ? 'Activo' : 'Desactivado'}</span></td>
       <td>${u.id === sesionActual().id ? '<span class="muted">Tu usuario</span> ' : `<button class="btn sec" data-t="${u.id}">${u.activo ? 'Desactivar' : 'Activar'}</button> `}<button class="btn sec" data-r="${u.id}">Restablecer clave</button></td></tr>`).join('')}</tbody></table></div></div>`;
   $('#f-user').onsubmit = async e => {
@@ -660,6 +660,14 @@ function vUsuarios() {
     const err = await crearUsuario({ nombre: $('#u-nombre').value, correo: $('#u-correo').value, clave: $('#u-clave').value, rol: $('#u-rol').value });
     if (err) $('#err').textContent = err; else { toast('Usuario creado'); vUsuarios(); }
   };
+  document.querySelectorAll('[data-rol]').forEach(sel => sel.onchange = async () => {
+    const u = db.usuarios.find(x => x.id === sel.dataset.rol), rol = sel.value;
+    if (!confirm(`¿Cambiar el rol de ${u.correo} de «${ROLES[u.rol]}» a «${ROLES[rol]}»?`)) return sel.value = u.rol;
+    sel.disabled = true;
+    const err = await cambiarRol(u.id, rol);
+    if (err) { sel.disabled = false; sel.value = u.rol; return toast(err); }
+    toast('Rol actualizado'); vUsuarios();
+  });
   document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { const u = db.usuarios.find(x => x.id === b.dataset.t);
     if (u.activo && u.rol === 'admin' && db.usuarios.filter(x => x.activo && x.rol === 'admin').length < 2) return toast('Debe quedar al menos un administrador activo');
     if (u.activo && !confirm('¿Desactivar a ' + u.correo + '? No podrá ingresar hasta que lo actives de nuevo.')) return;
