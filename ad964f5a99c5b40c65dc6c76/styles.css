@@ -106,7 +106,7 @@ button,.btn,.nav{touch-action:manipulation}
   th,td{padding:8px 7px}
   .tw{-webkit-overflow-scrolling:touch}
   .apr-prev .prev-pdf{height:360px}
-  #nieve{opacity:.7}
+
 }
 @media (max-width:420px){.filters{grid-template-columns:1fr}}
 .card>.deco~h1,.card>.deco~p.muted{padding-right:190px}.login>.deco~h1,.login>.deco~p.muted{padding-right:0}
