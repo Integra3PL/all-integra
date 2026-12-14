@@ -193,7 +193,7 @@ function resumen(){let h='<tr><th>Área</th><th>Ejecutado 2026</th><th>Solicitud
   h+=`<tr><td><a href="#" data-go="${A.a}">${A.a}</a></td><td>${resEj(A)?marca(t.ej):M(t.ej)}</td><td>${t.sol?M(t.sol):'—'}</td><td>${M(t.fin)}</td><td><input class="pi" data-o="${A.a}" type="text" inputmode="decimal" data-num="1" autocomplete="off" placeholder="${(t.pres/1e6).toFixed(1)}" value="${o===undefined?'':o}"></td><td>${M(t.pres)}</td><td>${t.ej?fp(t.pres/t.ej-1):''}</td><td class="sub">${t.src}</td></tr>`});
  h+=`<tr class="t"><td>Total</td><td>${M(te)}</td><td>${M(ts)}</td><td>${M(tf)}</td><td></td><td>${M(tp)}</td><td>${fp(tp/te-1)}</td><td></td></tr>`;
  return `${claseHtml({a:'general'},claseTodas())}<h2 style="margin:14px 0 6px">Por área</h2><div class="note">Presidencia puede aprobar por <b>grupo</b> (en la pestaña de cada área) o poner el <b>total del área</b> aquí. Lo que quede en blanco se toma como la aprobación de Financiera. El Δ% siempre se calcula contra lo aprobado por Presidencia.</div><div class="wrap card"><table>${h}</table></div>${notaRes}
- <div class="ctl" style="margin-top:14px"><button id="env">Enviar a escenarios</button><button class="s" id="csv">Descargar CSV</button><button class="s" id="clr">Borrar lo de Presidencia</button><button class="s" id="bak" title="Descarga todo lo que has escrito (aprobaciones, observaciones)">Guardar copia</button><label class="s" style="cursor:pointer;display:inline-block">Cargar copia<input type="file" id="rst" accept=".json" style="display:none"></label></div>`}
+ <div class="ctl" style="margin-top:14px"><button id="env">Enviar a escenarios</button><button class="s" id="csv">Descargar CSV</button><button class="s" id="det" title="Un libro de Excel con una hoja por área: grupo, cuenta, ejecutado, solicitado, decisión, aprobación y observación">Detalle por área (Excel)</button><button class="s" id="clr">Borrar lo de Presidencia</button><button class="s" id="bak" title="Descarga todo lo que has escrito (aprobaciones, observaciones)">Guardar copia</button><label class="s" style="cursor:pointer;display:inline-block">Cargar copia<input type="file" id="rst" accept=".json" style="display:none"></label></div>`}
 const OPENT={};
 const hx=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const okey=(A,r,c)=>A.a+'¦'+r.g+'¦'+r.t+'¦'+c.c+'¦'+c.n;
@@ -299,6 +299,16 @@ function csv(){let s='Area;Grupo;Tipo;Ejecutado 2026;Solicitud 2027;Aprobacion F
  s+='\nArea;Grupo;Tipo;Cuenta;Nombre;Ejecutado 2026;Solicitado;Decision;Aprobacion Financiera;Tercero principal;Valor tercero;% de la cuenta;Clase P&G\n';D.areas.forEach(A=>A.rows.forEach((r,i)=>r.cu.forEach((c,k)=>{s+=[A.a,r.g,r.t,c.c,c.n,c.ej,c.s,effCD(A.a,i,k,c),Math.round(isCalc(r)?varCu(c):apv(A.a,i,k,c)),r.g==='Personal'||!c.t?'':c.t[0][0],r.g==='Personal'||!c.t?'':c.t[0][1],r.g==='Personal'||!c.t||!c.tt?'':(c.t[0][1]/c.tt*100).toFixed(0)+'%',CL[c.k||'C']].join(';')+'\n'})));
  s+='\nAREA;Total Presidencia (calculado);Origen\n';D.areas.forEach(A=>{const t=areaTot(A);s+=[A.a,Math.round(t.pres),t.src].join(';')+'\n'});
  const b=new Blob(['\ufeff'+s],{type:'text/csv'}),u=URL.createObjectURL(b),e=document.createElement('a');e.href=u;e.download='Presupuesto_2027_por_area_Presidencia.csv';e.click()}
+function detalleXls(){const X=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'),
+ cell=v=>typeof v==='number'&&isFinite(v)?`<Cell><Data ss:Type="Number">${Math.round(v)}</Data></Cell>`:`<Cell><Data ss:Type="String">${X(v)}</Data></Cell>`,
+ row=a=>`<Row>${a.map(cell).join('')}</Row>`,nm=t=>X(t.replace(/[\\\/?*\[\]:]/g,' ').slice(0,31));
+ const H=['Grupo','Tipo','Cuenta','Nombre de la cuenta','Clase P&G','Ejecutado 2026','Solicitado 2027','Decisión','Aprobación Financiera','Observación'];
+ let w='<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Styles><Style ss:ID="h"><Font ss:Bold="1"/></Style></Styles>';
+ D.areas.forEach(A=>{let b=row(H).replace('<Row>','<Row ss:StyleID="h">'),te=0,ts=0,ta=0;
+  A.rows.forEach((r,i)=>r.cu.forEach((c,k)=>{const ap=isCalc(r)?varCu(c):apv(A.a,i,k,c);te+=c.ej;ts+=c.s||0;ta+=ap;b+=row([r.g+(r.from?' (de '+r.from+')':''),r.t,c.c,c.n,CL[c.k||'C'],c.ej,c.s||0,effCD(A.a,i,k,c),ap,obsList(A,r,c).join(' | ')])}));
+  b+=row(['TOTAL '+A.a,'','','','',te,ts,'',ta,'']).replace('<Row>','<Row ss:StyleID="h">');
+  w+=`<Worksheet ss:Name="${nm(A.a)}"><Table><Column ss:Width="150"/><Column ss:Width="50"/><Column ss:Width="80"/><Column ss:Width="230"/><Column ss:Width="110"/><Column ss:Width="90"/><Column ss:Width="90"/><Column ss:Width="80"/><Column ss:Width="100"/><Column ss:Width="400"/>${b}</Table></Worksheet>`});
+ w+='</Workbook>';const u=URL.createObjectURL(new Blob([w],{type:'application/vnd.ms-excel'})),e=document.createElement('a');e.href=u;e.download='Presupuesto_2027_detalle_por_area.xml';e.click()}
 // Plan Team de Claude (propuesta del Controller): costo en pesos, con casilla por escenario
 const PTN=['Pesimista','Medio','Optimista','Sin Kabi optimista'],PTG='Plan Team Claude (IA)';
 const ptV=(k,d)=>{const v=S.pt&&S.pt[k];return v!==undefined&&v!==''&&+v>=0?+v:d};
@@ -361,6 +371,6 @@ function draw(){tabs();const c=$('c');
  document.querySelectorAll('a.tp').forEach(a=>a.onclick=ev=>{ev.preventDefault();OPENT[a.dataset.k]=!OPENT[a.dataset.k];draw()});
  document.querySelectorAll('a.tg').forEach(a=>a.onclick=ev=>{ev.preventDefault();const k=a.dataset.k;OPEN[k]=!OPEN[k];draw()});
  document.querySelectorAll('[data-go]').forEach(a=>a.onclick=ev=>{ev.preventDefault();TAB=a.dataset.go;draw()});
- if($('env'))$('env').onclick=()=>{TAB='Escenarios';draw()};if($('csv'))$('csv').onclick=csv;
+ if($('env'))$('env').onclick=()=>{TAB='Escenarios';draw()};if($('csv'))$('csv').onclick=csv;if($('det'))$('det').onclick=detalleXls;
  if($('clr'))$('clr').onclick=()=>{if(confirm('¿Borrar todo lo de Presidencia?')){S.r={};S.o={};sv();draw()}}}
 draw();</script></body></html>
