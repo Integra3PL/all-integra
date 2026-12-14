@@ -180,7 +180,7 @@ function tabs(){const nb=(A)=>A.rows.reduce((n,r,i)=>n+(hasR(A.a,i)?1:0),0);
  const ar=D.areas.map(A=>{const ns=(A.sols||[]).filter(s=>s.s>0).length,f=nb(A)+(S.o[A.a]!==undefined&&S.o[A.a]!==''?1:0);return item(A.a,'◇',(ns?`<span class="bd g" title="solicitudes">${ns}</span>`:'')+(f?`<span class="bd b" title="aprobado por Presidencia">${f}</span>`:''))}).join('');
  const d=new Date(),fd=String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear();
  const sn=document.querySelector?document.querySelector('#side .snow'):null;const snh=sn?sn.outerHTML:'';
- $('side').innerHTML=snh+`<div class="logo"><img src="${LOGO}" alt="Integra"></div><div class="mod"><span>▣</span><span>Presupuesto 2027</span></div><div class="sec">MÓDULO PRESIDENCIA</div>`+item('Resumen','▤')+item('Supuestos','⚙')+item('Escenarios','⚡','<span class="bd a">4</span>')+item('3 escenarios','▥')+item('Plan Team Claude','✦')+`<div class="sep"></div><div class="sec">ÁREAS</div>`+ar+`<div class="grow"></div><div class="thm"><button type="button" data-th="dark" class="${TH()==='dark'?'on':''}">☾ Oscuro</button><button type="button" data-th="light" class="${TH()==='light'?'on':''}">☀ Claro</button></div><div class="fecha"><span>FECHA SISTEMA</span><b>${fd}</b></div><div class="ver">PRESUPUESTO 2027 · V1</div>`;
+ $('side').innerHTML=snh+`<div class="logo"><img src="${LOGO}" alt="Integra"></div><div class="mod"><span>▣</span><span>Presupuesto 2027</span></div><div class="sec">MÓDULO PRESIDENCIA</div>`+item('Resumen','▤')+item('Supuestos','⚙')+item('Escenarios','⚡','<span class="bd a">4</span>')+item('3 escenarios','▥')+item('Plan Team Claude','✦')+item('Buscar tercero','⌕')+`<div class="sep"></div><div class="sec">ÁREAS</div>`+ar+`<div class="grow"></div><div class="thm"><button type="button" data-th="dark" class="${TH()==='dark'?'on':''}">☾ Oscuro</button><button type="button" data-th="light" class="${TH()==='light'?'on':''}">☀ Claro</button></div><div class="fecha"><span>FECHA SISTEMA</span><b>${fd}</b></div><div class="ver">PRESUPUESTO 2027 · V1</div>`;
  document.querySelectorAll('#side a.nav').forEach(b=>b.onclick=()=>{TAB=b.dataset.t;draw();window.scrollTo(0,0)});document.querySelectorAll('#side [data-th]').forEach(b=>b.onclick=()=>{localStorage.setItem('ppto27_theme',b.dataset.th);tabs()});applyTheme()}
 // La reserva 2026 se muestra marcada con * pero no suma como ejecución
 const esRes=r=>r.g==='Reserva Presidencia';
@@ -331,6 +331,17 @@ function detalleXls(only){
   rows.push({b:1,c:['TOTAL PRESUPUESTO',...sum(all)]});sh.push({name:'Presupuesto completo',w:[18,...W],rows})}
  areas.forEach(A=>{const L=lines(A);sh.push({name:A.a.replace(/[\\\/?*\[\]:]/g,' ').slice(0,31),w:W,rows:[{b:1,c:H},...L.map(x=>({c:x})),{b:1,c:['TOTAL '+A.a,...sum(L).slice(1)]}]})});
  const u=URL.createObjectURL(xlsxBlob(sh)),e=document.createElement('a');e.href=u;e.download=only?'Presupuesto_2027_detalle_'+only.replace(/\s+/g,'_')+'.xlsx':'Presupuesto_2027_detalle_completo_y_por_area.xlsx';e.click()}
+// Buscador de terceros: en qué áreas, rubros y cuentas aparece cada tercero (valor real 2026 del tercero en la cuenta)
+let TERQ='';
+const nrm=t=>String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+function terTab(){return `<div class="note">Escribe el nombre de un <b>tercero</b> (o parte: «starlink», «puntear»…) y verás en qué <b>área, rubro y cuenta</b> aparece. También busca por código o nombre de cuenta. El valor es lo que el tercero tuvo en esa cuenta en 2026 y es <b>estimado</b> cuando la cuenta se comparte entre áreas, por eso no se suma entre filas.</div><div class="ctl"><div style="flex:1;min-width:260px"><label>Tercero o cuenta</label><input id="terq" type="text" autocomplete="off" placeholder="Ej.: starlink" value="${hx(TERQ)}" style="width:100%"></div></div><div id="terr"></div>`}
+function terPinta(){const q=nrm(TERQ),o=$('terr');if(q.length<2){o.innerHTML='<div class="sub">Escribe al menos 2 letras.</div>';return}
+ const R=[];D.areas.forEach(A=>A.rows.forEach((r,i)=>r.cu.forEach((c,k)=>{if(r.g==='Personal')return;const cm=nrm(c.c+' '+c.n).includes(q);(c.t||[]).forEach(t=>{if(cm||nrm(t[0]).includes(q))R.push({t:t[0],a:A.a,g:r.g+(r.from?' (de '+r.from+')':''),c:c.c,n:c.n,v:t[1],p:c.tt?t[1]/c.tt*100:0,e:c.ts})})})));
+ R.sort((x,y)=>x.t.localeCompare(y.t)||y.v-x.v);const tn=[...new Set(R.map(x=>x.t))];
+ if(!R.length){o.innerHTML='<div class="sub">Sin resultados para «'+hx(TERQ)+'».</div>';return}
+ o.innerHTML=`<div class="sub" style="margin:6px 0">${R.length} coincidencias · ${tn.length} tercero(s)${R.length>400?' · se muestran las primeras 400':''}</div><div class="wrap card"><table><tr><th>Tercero</th><th>Área</th><th>Rubro</th><th>Cuenta</th><th>Nombre de la cuenta</th><th>Real 2026 ($ M)</th><th>% de la cuenta</th></tr>${R.slice(0,400).map(x=>`<tr><td style="text-align:left;white-space:normal">${hx(x.t)}</td><td style="text-align:left"><a href="#" data-ga="${hx(x.a)}">${hx(x.a)}</a></td><td style="text-align:left">${hx(x.g)}</td><td style="text-align:left">${hx(x.c)}</td><td style="text-align:left;white-space:normal">${hx(x.n)}</td><td>${M(x.v)}${x.e?' <span class="sub" title="Estimado: la cuenta se comparte con otras áreas o unidades">~est.</span>':''}</td><td>${x.p.toFixed(0)} %</td></tr>`).join('')}</table></div>`;
+ o.querySelectorAll('a[data-ga]').forEach(a=>a.onclick=ev=>{ev.preventDefault();TAB=a.dataset.ga;draw()})}
+function terEventos(){const e=$('terq');e.oninput=()=>{TERQ=e.value;terPinta()};terPinta();e.focus();e.setSelectionRange(e.value.length,e.value.length)}
 // Plan Team de Claude (propuesta del Controller): costo en pesos, con casilla por escenario
 const PTN=['Pesimista','Medio','Optimista','Sin Kabi optimista'],PTG='Plan Team Claude (IA)';
 const ptV=(k,d)=>{const v=S.pt&&S.pt[k];return v!==undefined&&v!==''&&+v>=0?+v:d};
@@ -367,8 +378,9 @@ function ptEventos(){ptInit();document.querySelectorAll('button.ptb').forEach(b=
 function draw(){tabs();const c=$('c');
  if($('ttl'))$('ttl').textContent=TAB==='Resumen'?'Presupuesto 2027 por área':TAB;
  if(TAB==='3 escenarios'){c.innerHTML='<iframe class="e3" id="e3f"></iframe>';$('e3f').onload=applyTheme;$('e3f').srcdoc=E3;return}
- if(TAB==='Resumen')c.innerHTML=resumen();else if(TAB==='Escenarios')c.innerHTML=escen();else if(TAB==='Supuestos')c.innerHTML=supuestos();else if(TAB==='Plan Team Claude')c.innerHTML=ptTab();else c.innerHTML=area(D.areas.find(a=>a.a===TAB));
+ if(TAB==='Resumen')c.innerHTML=resumen();else if(TAB==='Escenarios')c.innerHTML=escen();else if(TAB==='Supuestos')c.innerHTML=supuestos();else if(TAB==='Plan Team Claude')c.innerHTML=ptTab();else if(TAB==='Buscar tercero')c.innerHTML=terTab();else c.innerHTML=area(D.areas.find(a=>a.a===TAB));
  if(TAB==='Plan Team Claude')ptEventos();
+ if(TAB==='Buscar tercero')terEventos();
  if(TAB==='Supuestos'){almPinta();supLlenar();supEventos()}
  if(TAB==='Escenarios'){['iOpt','iMed','iRet'].forEach(i=>$(i).addEventListener('input',esc));esc()}
  document.querySelectorAll('a.lk').forEach(e=>e.addEventListener('click',ev=>{ev.preventDefault();const k=e.dataset.lk;if(S.u[k]===true)delete S.u[k];else S.u[k]=true;sv();draw()}));
