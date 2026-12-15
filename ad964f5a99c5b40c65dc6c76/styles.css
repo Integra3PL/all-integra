@@ -134,3 +134,13 @@ body.sos .nav.on{background:#f3ad11;color:#0b2d63}
   .side .who{position:sticky;bottom:0;background:var(--side);margin-top:auto;flex:none}
   .side .navs{flex:none}
 }
+/* Pantallas anchas: el contenido va centrado y aprovecha el ancho, no pegado a la izquierda */
+@media (min-width:1100px){
+  .main{padding:28px 36px}
+  .main>*{max-width:1240px;margin-left:auto;margin-right:auto}
+  .main>.card[style*="max-width:760px"]{max-width:1040px !important}
+  .main>.card:has(>.deco) .grid{grid-template-columns:repeat(3,1fr);gap:0 18px}
+  .main>.card:has(>.deco) .grid .full{grid-column:1/-1}
+  .main>.card:has(>.deco) .grid>div:has(#f-serv){grid-column:span 2}
+  .main>.filters{max-width:1240px !important}
+}
