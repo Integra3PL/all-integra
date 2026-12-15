@@ -5,7 +5,7 @@ const SUPA_KEY = 'sb_publishable_-G2vUAuLBAug_MqsDhMIsQ_B4PxzZl8';   // clave p�
 // La sesión dura lo que dure la pestaña
 const sb = window.supabase.createClient(SUPA_URL, SUPA_KEY, { auth: { storage: window.sessionStorage } });
 
-let db = { usuarios: [], solicitudes: [], accesos: [] };
+let db = { usuarios: [], solicitudes: [], accesos: [], mias: [] };
 let yo = null;
 
 const normCorreo = c => String(c || '').trim().toLowerCase();
@@ -21,7 +21,7 @@ async function todas(tabla, orden) {   // el servidor entrega máximo 1000 filas
     if (d.length < 1000) return out;
   }
 }
-const aUsuario = p => ({ id: p.id, nombre: p.nombre, correo: p.correo, rol: p.rol, activo: p.activo, creado: p.creado, creadoPor: p.creado_por });
+const aUsuario = p => ({ id: p.id, nombre: p.nombre, correo: p.correo, rol: p.rol, activo: p.activo, creado: p.creado, creadoPor: p.creado_por, cedula: p.cedula, celular: p.celular });
 
 // Trae los datos vigentes del servidor. Si no hay sesión o el usuario fue desactivado, deja yo = null.
 async function sincronizar() {
@@ -29,17 +29,18 @@ async function sincronizar() {
   const perfil = session ? revisar(await sb.from('perfiles').select('*').eq('id', session.user.id).maybeSingle()) : null;
   if (!perfil || !perfil.activo) {
     if (session) await sb.auth.signOut({ scope: 'local' });
-    yo = null; db = { usuarios: [], solicitudes: [], accesos: [] };
+    yo = null; db = { usuarios: [], solicitudes: [], accesos: [], mias: [] };
     return;
   }
   yo = aUsuario(perfil);
-  const admin = yo.rol === 'admin';
-  const [sols, usus, accs] = await Promise.all([
-    todas('solicitudes', 'creado'),
-    admin ? todas('perfiles', 'creado') : [],
-    admin ? sb.from('accesos').select('*').order('at', { ascending: false }).limit(1000).then(revisar) : []
+  const admin = yo.rol === 'admin', campo = yo.rol === 'sop_campo';
+  const [sols, usus, accs, mias] = await Promise.all([
+    campo ? [] : todas('solicitudes', 'creado'),
+    admin || yo.rol === 'sop_ops' ? todas('perfiles', 'creado') : [],   // Operaciones ve al personal operativo para asignarlo
+    admin ? sb.from('accesos').select('*').order('at', { ascending: false }).limit(1000).then(revisar) : [],
+    campo ? sb.rpc('mis_ordenes').then(revisar) : []
   ]);
-  db = { solicitudes: sols.map(r => r.datos), usuarios: usus.map(aUsuario).reverse(), accesos: accs };
+  db = { solicitudes: sols.map(r => r.datos), usuarios: usus.map(aUsuario).reverse(), accesos: accs, mias: mias || [] };
 }
 async function hayUsuarios() { return revisar(await sb.rpc('hay_usuarios')); }
 const sesionActual = () => yo;
@@ -50,6 +51,26 @@ function crearUsuario({ nombre, correo, clave, rol }) {
     revisar(yo ? await sb.rpc('crear_usuario', { ...base, p_rol: rol || 'crea_confirma' }) : await sb.rpc('primer_admin', base));
     if (yo) await sincronizar();
   });
+}
+// Personal operativo: lo crea Operaciones; entra con la cédula como usuario
+const personalOperativo = () => db.usuarios.filter(u => u.rol === 'sop_campo');
+function crearPersonal({ nombre, cedula, celular, clave }) {
+  return intentar(async () => { await rpcSop('crear_personal', { p_nombre: nombre.trim(), p_cedula: cedula, p_celular: celular, p_clave: clave }); await sincronizar(); });
+}
+function activarPersonal(id, activo) {
+  return intentar(async () => { await rpcSop('personal_activar', { p_id: id, p_activo: activo }); await sincronizar(); });
+}
+function clavePersonal(id, clave) {
+  return intentar(async () => { await rpcSop('personal_clave', { p_id: id, p_clave: clave }); });
+}
+// El personal operativo sube su foto al llegar al servicio (ya tiene sesión)
+async function campoEnviarSelfie(id, archivo) {
+  const p = await prepararSoporte(archivo, 1200);
+  if (p.blob.size > 3 * 1024 * 1024) throw new Error('La foto pesa más de 3 MB. Intenta de nuevo.');
+  const ruta = `${id}/${yo.id}-${Date.now()}.jpg`;
+  revisar(await sb.storage.from(BUCKET_SELFIES).upload(ruta, p.blob, { contentType: p.tipo }));
+  await rpcSop('campo_selfie', { p_id: id, p_ruta: ruta });
+  await sincronizar().catch(() => {});
 }
 function activarUsuario(id, activo) {
   return intentar(async () => { revisar(await sb.rpc('activar_usuario', { p_id: id, p_activo: activo })); await sincronizar(); });
@@ -83,14 +104,17 @@ function cambiarMiClave(actual, nueva) {
 }
 
 const registrarAcceso = (correo, resultado) => sb.from('accesos').insert({ correo, resultado });   // si falla, no impide entrar
-function iniciarSesion(correo, clave) {
-  correo = normCorreo(correo);
+// El personal operativo entra con la cédula: internamente es cedula@campo.sc.local
+const EMAIL_CAMPO = '@campo.sc.local';
+function iniciarSesion(entrada, clave) {
+  entrada = normCorreo(entrada);
+  const correo = entrada.includes('@') ? entrada : entrada.replace(/[^0-9a-z]/g, '') + EMAIL_CAMPO;
   return intentar(async () => {
     const r = await sb.auth.signInWithPassword({ email: correo, password: clave });
     if (r.error) {
       if (!/invalid login/i.test(r.error.message)) throw r.error;
       await registrarAcceso(correo, 'FALLIDO');
-      return 'Correo o clave incorrectos.';
+      return 'Usuario o clave incorrectos.';
     }
     const p = revisar(await sb.from('perfiles').select('activo').eq('id', r.data.user.id).maybeSingle());
     await registrarAcceso(correo, p?.activo ? 'OK' : 'DESACTIVADO');
@@ -98,7 +122,7 @@ function iniciarSesion(correo, clave) {
     if (!yo) return 'Este usuario está desactivado. Contacta al administrador.';
   });
 }
-async function cerrarSesion() { await sb.auth.signOut({ scope: 'local' }); yo = null; db = { usuarios: [], solicitudes: [], accesos: [] }; }
+async function cerrarSesion() { await sb.auth.signOut({ scope: 'local' }); yo = null; db = { usuarios: [], solicitudes: [], accesos: [], mias: [] }; }
 
 function datosSolicitud({ compania, ciudad, cliente, proveedor, servicio, numAux, fecha, hora, tipoRef, referencia, lugar, manifiesto, observaciones }) {
   const s = serviciosPara(proveedor, ciudad).find(x => x.servicio === servicio);
@@ -157,7 +181,7 @@ const estadoDe = s => s.anulacion ? (s.anulacion.porSoporte ? 'RECHAZADA' : 'ANU
 const BUCKET_SELFIES = 'selfies';
 const personalCompleto = s => Array.isArray(s.personal) && s.personal.length === Number(s.numAux);
 const enlaceAuxiliar = token => location.href.split('#')[0].split('?')[0] + '?a=' + token;
-const RPC_FALTA = 'Falta ejecutar en Supabase la actualización 6 (personal, seguimiento y selfies).';
+const RPC_FALTA = 'Falta ejecutar en Supabase la actualización 7 (roles de Soporte Operativo).';
 async function rpcSop(nombre, args) {
   const r = await sb.rpc(nombre, args);
   if (r.error && /could not find the function/i.test(r.error.message)) throw new Error(RPC_FALTA);

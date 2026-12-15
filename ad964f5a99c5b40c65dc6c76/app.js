@@ -19,13 +19,15 @@ let form = formVacio();
 let filtro = { desde: '', hasta: '', usuario: '', proveedor: '', cliente: '', ciudad: '', compania: '' };
 
 // Roles: «Crea y confirma», «Aprueba» (también crea y confirma) y Administrador
-const ROLES = { admin: 'Administrador', crea_confirma: 'Crea y confirma', aprobador: 'Aprueba', soporte: 'Soporte Operativo' };
+const ROLES = { admin: 'Administrador', crea_confirma: 'Crea y confirma', aprobador: 'Aprueba', sop_coord: 'Soporte · Coordinador', sop_ops: 'Soporte · Operaciones', sop_campo: 'Soporte · Personal operativo' };
 const puedeCrear = () => ['admin', 'crea_confirma', 'aprobador'].includes(sesionActual().rol);
 const puedeConfirmar = () => ['admin', 'crea_confirma', 'aprobador'].includes(sesionActual().rol);
 const puedeAnular = () => ['admin', 'crea_confirma', 'aprobador'].includes(sesionActual().rol);   // quien puede confirmar
 const puedeAprobar = () => ['admin', 'aprobador'].includes(sesionActual().rol);
-const primeraVista = () => sesionActual().rol === 'aprobador' ? 'aprob' : sesionActual().rol === 'soporte' ? 'sop' : 'nueva';
-const esSoporte = () => ['admin', 'soporte'].includes(sesionActual().rol);
+const primeraVista = () => sesionActual().rol === 'aprobador' ? 'aprob' : sesionActual().rol === 'sop_coord' ? 'sop' : sesionActual().rol === 'sop_ops' ? 'asig' : sesionActual().rol === 'sop_campo' ? 'mis' : 'nueva';
+const esCoordSop = () => ['admin', 'sop_coord'].includes(sesionActual().rol);   // acepta, propone cambios o rechaza
+const esOpsSop = () => ['admin', 'sop_ops'].includes(sesionActual().rol);       // crea personal, asigna y hace seguimiento
+const esSop = () => /^sop_/.test(sesionActual().rol);
 const enSoporte = s => s.soporte?.estado === 'PENDIENTE' && activa(s);
 const esMia = s => sesionActual().rol === 'admin' || s.usuarioCorreo === sesionActual().correo;
 const cambiosMios = () => db.solicitudes.filter(s => s.soporte?.estado === 'CAMBIOS' && activa(s) && esMia(s));
@@ -57,7 +59,7 @@ async function irA(v) {
 // Cada 20 s, y al volver a la pestaña, se trae lo que hicieron otros. Las pantallas con formulario
 // no se repintan (solo los contadores del menú), para no borrar lo que se esté escribiendo.
 let porPintar = false, actualizando = false;
-const datosEnPantalla = () => JSON.stringify(vista === 'accesos' ? db.accesos
+const datosEnPantalla = () => JSON.stringify(vista === 'accesos' ? db.accesos : vista === 'mis' ? db.mias
   : vista === 'aprob' ? db.solicitudes.filter(s => s.confirmacion && !s.aprobacion && activa(s)) : db.solicitudes);
 function pintarContadores() {
   const poner = (v, texto, n) => { const b = document.querySelector(`.nav[data-v="${v}"]`); if (b) b.textContent = texto + (n ? ` (${n})` : ''); };
@@ -79,7 +81,7 @@ async function actualizarSolo() {
     if (sesionActual().rol !== rol) return pintarApp();
     pintarContadores();
     if (datosEnPantalla() !== antes) porPintar = true;
-    const soloLectura = ['lista', 'aprob', 'accesos', 'sop', 'camb', 'seg'].includes(vista) || (vista === 'conf' && !confId);
+    const soloLectura = ['lista', 'aprob', 'accesos', 'sop', 'camb', 'seg', 'mis'].includes(vista) || (vista === 'conf' && !confId);
     const enUso = document.querySelector('.modal') || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName);
     if (porPintar && soloLectura && !enUso) {
       const y = window.scrollY, x = $('.tw')?.scrollLeft;
@@ -101,8 +103,8 @@ function cajaLogin(titulo, sub, cuerpo) {
 }
 function pintarLogin() {
   document.body.classList.remove('sos');
-  cajaLogin('Servicios Complementarios', 'Ingresa con tu correo y clave.', `
-    <label for="correo">Correo</label><input id="correo" type="email" autocomplete="username" required autofocus>
+  cajaLogin('Servicios Complementarios', 'Ingresa con tu correo (o tu cédula, si eres personal operativo) y tu clave.', `
+    <label for="correo">Correo o cédula</label><input id="correo" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
     <label for="clave">Clave</label><input id="clave" type="password" autocomplete="current-password" required>
     <button class="btn full">Ingresar</button>`);
   $('#f-acceso').onsubmit = async e => {
@@ -131,21 +133,22 @@ function pintarPrimerAdmin() {
 function pintarApp() {
   const u = sesionActual();
   const admin = u.rol === 'admin';
-  document.body.classList.toggle('sos', u.rol === 'soporte');
+  document.body.classList.toggle('sos', esSop());
   const pend = solicitudesVisibles().filter(s => !s.confirmacion && activa(s) && habilitada(s)).length;
   const nSop = db.solicitudes.filter(enSoporte).length, nCamb = cambiosMios().length, nAsig = db.solicitudes.filter(faltaAsignar).length, nSeg = alertasSop().length;
-  const itemsSop = [['sop', 'Solicitudes de Soporte' + (nSop ? ` (${nSop})` : '')], ['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')]];
+  const itemsCoord = [['sop', 'Solicitudes de Soporte' + (nSop ? ` (${nSop})` : '')]];
+  const itemsOps = [['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')], ['pers', 'Personal operativo']];
   const porAprobar = solicitudesVisibles().filter(s => s.confirmacion && !s.aprobacion && activa(s)).length;
-  const items = u.rol === 'soporte' ? itemsSop : [...(puedeCrear() ? [['nueva', 'Nueva solicitud'], ['masiva', 'Carga masiva']] : []),
+  const items = u.rol === 'sop_coord' ? itemsCoord : u.rol === 'sop_ops' ? itemsOps : u.rol === 'sop_campo' ? [['mis', 'Mis servicios']] : [...(puedeCrear() ? [['nueva', 'Nueva solicitud'], ['masiva', 'Carga masiva']] : []),
     ...(puedeConfirmar() ? [['conf', 'Confirmaciones' + (pend ? ` (${pend})` : '')]] : []),
     ...(puedeCrear() ? [['camb', 'Respuestas de Soporte' + (nCamb ? ` (${nCamb})` : '')]] : []),
     ...(puedeAprobar() ? [['aprob', 'Por aprobar' + (porAprobar ? ` (${porAprobar})` : '')]] : []),
-    ...(esSoporte() ? itemsSop : []),
+    ...(admin ? [...itemsCoord, ...itemsOps] : []),
     ['lista', 'Solicitudes'], ['docsol', 'Solicitud de servicio (documento)']];
   if (admin) items.push(['usuarios', 'Usuarios'], ['accesos', 'Ingresos']);
   if (!items.some(i => i[0] === vista)) vista = items[0][0];
   $('#root').innerHTML = `<div class="layout">
-    <aside class="side">${u.rol === 'soporte' ? '<div class="logo-box sos-logo"><img src="logo-sos.jpg" alt="Soporte Operativo"></div><div class="ttl">Soporte Operativo</div>' : '<div class="logo-box"><span class="lw"><img src="logo-integra.png" alt="Integra"><i class="hat"></i><i class="hat b"></i></span></div><div class="ttl">Servicios complementarios</div>'}
+    <aside class="side">${esSop() ? '<div class="logo-box sos-logo"><img src="logo-sos.jpg" alt="Soporte Operativo"></div><div class="ttl">Soporte Operativo</div>' : '<div class="logo-box"><span class="lw"><img src="logo-integra.png" alt="Integra"><i class="hat"></i><i class="hat b"></i></span></div><div class="ttl">Servicios complementarios</div>'}
       <nav class="navs">${items.map(([k, l]) => `<button class="nav ${vista === k ? 'on' : ''}" data-v="${k}">${l}</button>`).join('')}</nav>
       <div class="who"><b>${esc(u.nombre)}</b><br><span class="muted" style="color:inherit;opacity:.7">${esc(u.correo)} · ${ROLES[u.rol]}</span>
         <button class="btn sec" id="mi-clave" style="color:inherit;border-color:rgba(255,255,255,.25)">Cambiar mi clave</button>
@@ -154,7 +157,7 @@ function pintarApp() {
   document.querySelectorAll('.nav').forEach(b => b.onclick = () => irA(b.dataset.v));
   $('#mi-clave').onclick = ventanaClave;
   $('#salir').onclick = async () => { await cerrarSesion(); boot(); };
-  ({ nueva: vNueva, masiva: vMasiva, conf: vConf, sop: vSop, asig: vAsig, seg: vSeg, camb: vCamb, aprob: vAprob, lista: vLista, docsol: vDocSol, usuarios: vUsuarios, accesos: vAccesos })[vista]();
+  ({ nueva: vNueva, masiva: vMasiva, conf: vConf, sop: vSop, asig: vAsig, seg: vSeg, pers: vPers, mis: vMis, camb: vCamb, aprob: vAprob, lista: vLista, docsol: vDocSol, usuarios: vUsuarios, accesos: vAccesos })[vista]();
 }
 
 // ---------- Cambiar mi clave ----------
@@ -405,7 +408,7 @@ const datosSol = s => `<table class="kv"><tr><td>Solicitó</td><td>${esc(s.usuar
   ${s.observaciones ? `<tr><td>Observaciones</td><td>${esc(s.observaciones)}</td></tr>` : ''}</table>`;
 const auxTexto = s => s.soporte?.numAuxOriginal != null && s.soporte.numAuxOriginal !== s.numAux ? `${s.numAux} <span class="muted">(pedidos ${s.soporte.numAuxOriginal})</span>` : String(s.numAux ?? '—');
 function vSop() {
-  if (!esSoporte()) { vista = 'nueva'; return vNueva(); }
+  if (!esCoordSop()) { vista = 'nueva'; return vNueva(); }
   const pend = db.solicitudes.filter(enSoporte).slice().reverse();
   const hist = db.solicitudes.filter(s => s.soporte && !enSoporte(s)).slice(0, 150);
   $('#main').innerHTML = `<h1 style="margin:0 0 4px">Solicitudes de Soporte Operativo</h1>
@@ -511,7 +514,7 @@ function pitido() {
 }
 // Cada 30 s revisa si apareció una alerta nueva (por el paso del tiempo) y avisa en pantalla
 function vigilarAlertas() {
-  if (!$('.layout') || !sesionActual() || !esSoporte()) return;
+  if (!$('.layout') || !sesionActual() || !esOpsSop()) return;
   const act = alertasSop(), claves = new Set(act.map(a => a.s.id + ':' + a.tipo));
   const nuevas = act.filter(a => !alertasVistas.has(a.s.id + ':' + a.tipo));
   alertasVistas = claves;
@@ -546,29 +549,36 @@ function enlazarImagenes() {
   });
 }
 
-// Asignar personal: N filas obligatorias (nombre, cédula, celular). Al guardar, cada persona recibe su enlace para la selfie.
+// Asignar personal: se eligen N personas entre los usuarios del personal operativo (los crea Operaciones en «Personal operativo»).
+// Las órdenes asignadas con el sistema anterior (nombre/cédula/celular y enlace) se muestran tal cual, sin cambios.
 function vAsig() {
-  if (!esSoporte()) { vista = 'nueva'; return vNueva(); }
+  if (!esOpsSop()) { vista = 'nueva'; return vNueva(); }
   const orden = (a, b) => (fechaServ(a)?.getTime() || 0) - (fechaServ(b)?.getTime() || 0);
   const lista = db.solicitudes.filter(s => aceptadaSop(s) && !s.confirmacion).sort(orden);
   const faltan = lista.filter(s => !personalCompleto(s)), listos = lista.filter(personalCompleto);
+  const gente = personalOperativo().filter(u => u.activo);
+  const legado = s => (s.personal || []).some(p => !p.uid);
+  const estadoFoto = p => `<span class="muted">${p.selfie ? '✅ Foto ' + fechaHora(p.selfie.at) : '⏳ Sin foto'}</span>
+    ${p.selfie ? `<button class="btn sec" data-selfie="${esc(p.selfie.ruta)}" data-t="${esc(p.nombre)}">Ver foto</button>` : ''}`;
   const tarjeta = s => { const n = Number(s.numAux), ps = s.personal || [];
-    return `<div class="card" style="margin-bottom:14px"><div class="bar"><b style="font-size:16px">${s.id}</b>
-      <span class="pill ${personalCompleto(s) ? 'ok' : 'pend'}">Personal ${ps.length} de ${n}</span></div>
-      ${datosSol(s)}
-      <h2 style="margin:12px 0 0;font-size:14px">Personal asignado (${n} ${n === 1 ? 'persona' : 'personas'}, todos los datos son obligatorios)</h2>
+    const cab = `<div class="bar"><b style="font-size:16px">${s.id}</b><span class="pill ${personalCompleto(s) ? 'ok' : 'pend'}">Personal ${ps.length} de ${n}</span></div>${datosSol(s)}`;
+    if (legado(s)) return `<div class="card" style="margin-bottom:14px">${cab}
+      <h2 style="margin:12px 0 0;font-size:14px">Personal asignado <span class="muted">(con el sistema anterior: enlace personal)</span></h2>
+      ${ps.map((p, i) => `<div class="enl" style="margin:6px 0"><b>${i + 1}. ${esc(p.nombre)}</b> <span class="muted">${esc(p.cedula)} · ${esc(p.celular)}</span><br>
+        ${p.token ? `<button class="btn sec" data-copiar="${esc(enlaceAuxiliar(p.token))}">Copiar enlace</button>
+        <a class="btn sec" href="${esc(enlaceWA(p, s))}" target="_blank" rel="noopener">Enviar por WhatsApp</a>` : ''} ${estadoFoto(p)}</div>`).join('')}</div>`;
+    return `<div class="card" style="margin-bottom:14px">${cab}
+      <h2 style="margin:12px 0 0;font-size:14px">Personal asignado (${n} ${n === 1 ? 'persona' : 'personas'})</h2>
       ${Array.from({ length: n }, (_, i) => { const p = ps[i] || {};
-        return `<div class="grid fila-per" style="grid-template-columns:2fr 1fr 1fr;gap:0 10px;align-items:end"><div><label>${i + 1}. Nombre completo</label><input id="as-${s.id}-${i}-n" maxlength="120" value="${esc(p.nombre || '')}" autocomplete="off"></div>
-          <div><label>Cédula</label><input id="as-${s.id}-${i}-c" inputmode="numeric" maxlength="15" value="${esc(p.cedula || '')}" autocomplete="off"></div>
-          <div><label>Celular</label><input id="as-${s.id}-${i}-t" inputmode="tel" maxlength="15" value="${esc(p.celular || '')}" autocomplete="off"></div>
-          ${p.token ? `<div class="full enl"><span class="muted">${p.selfie ? '✅ Selfie ' + fechaHora(p.selfie.at) : '⏳ Sin selfie'}</span>
-            <button class="btn sec" data-copiar="${esc(enlaceAuxiliar(p.token))}">Copiar enlace</button>
-            <a class="btn sec" href="${esc(enlaceWA(p, s))}" target="_blank" rel="noopener">Enviar por WhatsApp</a>
-            ${p.selfie ? `<button class="btn sec" data-selfie="${esc(p.selfie.ruta)}" data-t="${esc(p.nombre)}">Ver selfie</button>` : ''}</div>` : ''}</div>`; }).join('')}
+        const opc = gente.slice(); if (p.uid && !opc.some(u => u.id === p.uid)) opc.push({ id: p.uid, nombre: p.nombre, cedula: p.cedula });
+        return `<div class="grid fila-per" style="grid-template-columns:2fr 1fr;gap:0 10px;align-items:end"><div><label>${i + 1}. Persona</label>
+          <select id="as-${s.id}-${i}"><option value="">Elige a la persona…</option>${opc.map(u => `<option value="${u.id}" ${u.id === p.uid ? 'selected' : ''}>${esc(u.nombre)} · ${esc(u.cedula || '')}</option>`).join('')}</select></div>
+          <div class="enl">${p.uid ? estadoFoto(p) : ''}</div></div>`; }).join('')}
       <div class="err" id="as-err-${s.id}"></div>
       <button class="btn" data-guardar="${s.id}">${personalCompleto(s) ? 'Actualizar personal' : 'Guardar personal'}</button></div>`; };
   $('#main').innerHTML = `<h1 style="margin:0 0 4px">Asignar personal</h1>
-    <p class="muted" style="margin:0 0 14px">Para cada solicitud aceptada registra a las personas que prestarán el servicio: debes completar los datos de todas. Al guardar, cada una recibe su enlace para tomarse la selfie en el servicio.</p>
+    <p class="muted" style="margin:0 0 14px">Para cada solicitud aceptada elige a las personas que prestarán el servicio. Deben estar creadas antes en <b>Personal operativo</b>; cada una verá su orden al entrar y subirá su foto al llegar.</p>
+    ${gente.length ? '' : '<div class="warn" style="margin:0 0 14px">Aún no hay personal operativo creado. Créalo primero en «Personal operativo».</div>'}
     <h2 style="font-size:16px;margin:0 0 8px">Falta asignar (${faltan.length})</h2>
     ${faltan.map(tarjeta).join('') || '<div class="card"><p class="muted" style="margin:0">No hay órdenes pendientes de asignar.</p></div>'}
     <h2 style="font-size:16px;margin:18px 0 8px">Con personal asignado (${listos.length})</h2>
@@ -576,19 +586,84 @@ function vAsig() {
   enlazarImagenes();
   document.querySelectorAll('[data-guardar]').forEach(b => b.onclick = async () => {
     const id = b.dataset.guardar, s = db.solicitudes.find(x => x.id === id), n = Number(s.numAux), err = $('#as-err-' + id);
-    const personal = Array.from({ length: n }, (_, i) => ({ nombre: $(`#as-${id}-${i}-n`).value.trim(), cedula: $(`#as-${id}-${i}-c`).value.trim(), celular: $(`#as-${id}-${i}-t`).value.trim() }));
-    const mal = personal.findIndex(p => !p.nombre || !p.cedula || !p.celular);
-    if (mal >= 0) return err.textContent = `Completa el nombre, la cédula y el celular de la persona ${mal + 1}. Se necesitan las ${n}.`;
+    const ids = Array.from({ length: n }, (_, i) => $(`#as-${id}-${i}`).value);
+    const mal = ids.findIndex(v => !v);
+    if (mal >= 0) return err.textContent = `Elige a la persona ${mal + 1}. Se necesitan las ${n}.`;
+    if (new Set(ids).size !== ids.length) return err.textContent = 'Una persona está repetida en la orden.';
     b.disabled = true; err.textContent = '';
-    const e = await soporteAsignar(id, personal);
+    const e = await soporteAsignar(id, ids);
     if (e) { b.disabled = false; return err.textContent = e; }
-    toast('Personal de ' + id + ' guardado. Ya puedes enviar los enlaces.'); pintarApp();
+    toast('Personal de ' + id + ' guardado.'); pintarApp();
+  });
+}
+
+// Personal operativo: Operaciones crea los usuarios (entran con la cédula), los activa o desactiva y les restablece la clave
+function vPers() {
+  if (!esOpsSop()) { vista = 'nueva'; return vNueva(); }
+  const gente = personalOperativo();
+  $('#main').innerHTML = `<div class="card"><h1>Personal operativo</h1>
+    <p class="muted">Cada persona entra con su <b>cédula</b> como usuario y la clave inicial que le des aquí. Luego la asignas a las órdenes en «Asignar personal».</p>
+    <form id="f-pers" class="grid" autocomplete="off">
+      <div><label>Nombre completo</label><input id="pe-nombre" maxlength="120" required></div>
+      <div><label>Cédula (será su usuario)</label><input id="pe-ced" inputmode="numeric" maxlength="15" required></div>
+      <div><label>Celular</label><input id="pe-cel" inputmode="tel" maxlength="15" required></div>
+      <div><label>Clave inicial (mín. 6)</label><input id="pe-clave" type="text" minlength="6" required></div>
+      <div class="full"><button class="btn">Crear persona</button><div class="err" id="err"></div></div></form>
+    <div class="tw" style="margin-top:12px"><table><thead><tr><th>Nombre</th><th>Cédula (usuario)</th><th>Celular</th><th>Creado</th><th>Estado</th><th></th></tr></thead><tbody>
+    ${gente.map(u => `<tr><td>${esc(u.nombre)}</td><td>${esc(u.cedula || '')}</td><td>${esc(u.celular || '')}</td><td>${fechaHora(u.creado)}</td>
+      <td><span class="pill ${u.activo ? '' : 'off'}">${u.activo ? 'Activo' : 'Desactivado'}</span></td>
+      <td><button class="btn sec" data-pt="${u.id}">${u.activo ? 'Desactivar' : 'Activar'}</button> <button class="btn sec" data-pr="${u.id}">Restablecer clave</button></td></tr>`).join('')
+      || '<tr><td colspan="6" class="muted">Aún no hay personal operativo.</td></tr>'}</tbody></table></div></div>`;
+  $('#f-pers').onsubmit = async e => {
+    e.preventDefault();
+    const err = await crearPersonal({ nombre: $('#pe-nombre').value, cedula: $('#pe-ced').value, celular: $('#pe-cel').value, clave: $('#pe-clave').value });
+    if (err) $('#err').textContent = err; else { toast('Persona creada'); vPers(); }
+  };
+  document.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => { const u = db.usuarios.find(x => x.id === b.dataset.pt);
+    if (u.activo && !confirm('¿Desactivar a ' + u.nombre + '? No podrá ingresar ni se podrá asignar a nuevas órdenes.')) return;
+    activarPersonal(u.id, !u.activo).then(err => { if (err) return toast(err); toast(u.activo ? 'Persona desactivada' : 'Persona activada'); vPers(); }); });
+  document.querySelectorAll('[data-pr]').forEach(b => b.onclick = async () => {
+    const u = db.usuarios.find(x => x.id === b.dataset.pr);
+    const c = prompt('Nueva clave para ' + u.nombre + ' (mínimo 6 caracteres):');
+    if (!c) return;
+    if (c.length < 6) return toast('La clave debe tener mínimo 6 caracteres');
+    toast(await clavePersonal(u.id, c) || 'Clave actualizada');
+  });
+}
+
+// Personal operativo: ve sus órdenes y sube su foto al llegar al servicio (pensado para el celular)
+function vMis() {
+  if (sesionActual().rol !== 'sop_campo') { vista = primeraVista(); return pintarApp(); }
+  const ords = db.mias || [];
+  $('#main').innerHTML = `<h1 style="margin:0 0 4px">Mis servicios</h1>
+    <p class="muted" style="margin:0 0 14px">Cuando llegues al servicio, toma tu foto y envíala. Si hace falta, puedes enviar otra.</p>
+    ${ords.map(o => `<div class="card" style="margin-bottom:14px"><div class="bar"><b style="font-size:16px">${esc(o.id)}</b>
+        <span class="pill ${o.selfieAt ? 'ok' : 'pend'}">${o.selfieAt ? 'Foto enviada' : 'Falta tu foto'}</span></div>
+      <table class="kv"><tr><td>Servicio</td><td><b>${esc(o.servicio)}</b></td></tr><tr><td>Cliente</td><td>${esc(o.cliente)} · ${esc(o.ciudad)}</td></tr>
+        <tr><td>Cuándo</td><td><b>${esc(o.fecha || '')} ${esc(o.hora || '')}</b></td></tr>${o.lugar ? `<tr><td>Lugar</td><td>${esc(o.lugar)}</td></tr>` : ''}</table>
+      ${o.selfieAt ? `<div class="info">✅ Tu foto fue enviada (${fechaHora(o.selfieAt)}).</div>` : ''}
+      <input type="file" id="mf-${o.id}" accept="image/*" capture="user" hidden>
+      <div id="mp-${o.id}"></div><div class="err" id="me-${o.id}"></div>
+      <button class="btn full" data-tomar="${o.id}">📷 ${o.selfieAt ? 'Enviar otra foto' : 'Tomar foto'}</button>
+      <button class="btn full" data-enviar="${o.id}" hidden>Enviar esta foto</button></div>`).join('')
+      || '<div class="card"><p class="muted" style="margin:0">No tienes servicios asignados por ahora.</p></div>'}`;
+  const archivos = {};
+  document.querySelectorAll('[data-tomar]').forEach(b => { const id = b.dataset.tomar, inp = $('#mf-' + id);
+    b.onclick = () => inp.click();
+    inp.onchange = () => { const f = inp.files[0]; if (!f) return; archivos[id] = f; $('#me-' + id).textContent = '';
+      $('#mp-' + id).innerHTML = `<img class="prev-img" style="margin-top:12px;border-radius:12px;max-height:340px" src="${URL.createObjectURL(f)}" alt="Tu foto">`;
+      document.querySelector(`[data-enviar="${id}"]`).hidden = false; }; });
+  document.querySelectorAll('[data-enviar]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.enviar; if (!archivos[id]) return;
+    b.disabled = true; b.textContent = 'Enviando…';
+    try { await campoEnviarSelfie(id, archivos[id]); toast('Foto enviada'); pintarApp(); }
+    catch (e) { b.disabled = false; b.textContent = 'Enviar esta foto'; $('#me-' + id).textContent = mensajeError(e); }
   });
 }
 
 // Seguimiento: alertas 2 horas antes y a la hora del servicio, personal y selfies de cada orden
 function vSeg() {
-  if (!esSoporte()) { vista = 'nueva'; return vNueva(); }
+  if (!esOpsSop()) { vista = 'nueva'; return vNueva(); }
   const ahora = Date.now(), act = alertasSop(ahora);
   const lista = db.solicitudes.filter(s => aceptadaSop(s) && !s.aprobacion && faseSeg(s, ahora).fase !== 'PASADA')
     .sort((a, b) => (fechaServ(a)?.getTime() || 0) - (fechaServ(b)?.getTime() || 0));
@@ -934,7 +1009,7 @@ function vUsuarios() {
       <div><label>Nombre</label><input id="u-nombre" required></div>
       <div><label>Correo</label><input id="u-correo" type="email" required></div>
       <div><label>Clave inicial (mín. 6)</label><input id="u-clave" type="text" minlength="6" required></div>
-      <div><label>Rol</label><select id="u-rol"><option value="crea_confirma">Crea y confirma (crea, confirma y anula)</option><option value="aprobador">Aprueba (crea, confirma, anula y aprueba)</option><option value="soporte">Soporte Operativo (solo responde las solicitudes de Soporte)</option><option value="admin">Administrador (todo: usuarios, reportes, borrar)</option></select></div>
+      <div><label>Rol</label><select id="u-rol"><option value="crea_confirma">Crea y confirma (crea, confirma y anula)</option><option value="aprobador">Aprueba (crea, confirma, anula y aprueba)</option><option value="sop_coord">Soporte · Coordinador (acepta, propone cambios o rechaza)</option><option value="sop_ops">Soporte · Operaciones (crea personal, asigna y hace seguimiento)</option><option value="admin">Administrador (todo: usuarios, reportes, borrar)</option></select></div>
       <div class="full"><button class="btn">Crear usuario</button><div class="err" id="err"></div></div></form>
     <div class="tw" style="margin-top:12px"><table><thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Creado</th><th>Estado</th><th></th></tr></thead><tbody>
     ${db.usuarios.map(u => `<tr><td>${esc(u.nombre)}</td><td>${esc(u.correo)}</td><td>${u.id === sesionActual().id ? ROLES[u.rol] : `<select data-rol="${u.id}" aria-label="Rol de ${esc(u.correo)}" style="min-width:170px">${Object.entries(ROLES).map(([k, l]) => `<option value="${k}" ${k === u.rol ? 'selected' : ''}>${l}</option>`).join('')}</select>`}</td><td>${fechaHora(u.creado)}<br><span class="muted">por ${esc(u.creadoPor)}</span></td>
