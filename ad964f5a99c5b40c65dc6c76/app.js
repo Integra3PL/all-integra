@@ -32,6 +32,9 @@ const enSoporte = s => s.soporte?.estado === 'PENDIENTE' && activa(s);
 const esMia = s => sesionActual().rol === 'admin' || s.usuarioCorreo === sesionActual().correo;
 const cambiosMios = () => db.solicitudes.filter(s => s.soporte?.estado === 'CAMBIOS' && activa(s) && esMia(s));
 const esAdmin = () => sesionActual().rol === 'admin';
+// Tarifas, totales y descuentos solo los ven quien aprueba y el administrador
+const verValores = () => ['admin', 'aprobador'].includes(sesionActual().rol);
+const V = html => verValores() ? html : '';
 const activa = s => !s.anulacion;
 
 async function boot() {
@@ -229,7 +232,7 @@ function vNueva() {
     const s = lista.find(x => x.servicio === form.servicio);
     const cant = Number($('#f-num').value);
     const cantOk = Number.isInteger(cant) && cant >= 1;
-    $('#resumen').innerHTML = s ? `<div class="info tarifas">
+    $('#resumen').innerHTML = s && verValores() ? `<div class="info tarifas">
       <div><span class="muted">Tarifa unitaria 2026 (sin IVA)</span><br><b>${cop(s.tarifa)}</b></div>
       <div><span class="muted">Total${cantOk ? ` (${cant} × ${cop(s.tarifa)})` : ' (escribe el número de auxiliares)'}</span><br><b>${cantOk ? cop(s.tarifa * cant) : '—'}</b></div></div>` : '';
     leerExtra();
@@ -268,7 +271,7 @@ function vLista() {
   const total = lista.filter(activa).reduce((a, s) => a + (s.tarifa || 0) * (s.numAux || 0), 0);
   const usuarios = [...new Set(base.map(s => s.usuarioCorreo))];
   $('#main').innerHTML = `<div class="card"><div class="bar"><div><h1>${admin ? 'Solicitudes' : 'Mis solicitudes'}</h1>
-    <p class="muted">${lista.length} registro(s) · total ${cop(total)}</p></div>
+    <p class="muted">${lista.length} registro(s)${V(' · total ' + cop(total))}</p></div>
     <button class="btn" id="xls" ${lista.length ? '' : 'disabled'}>Descargar Excel</button></div>
     <div class="filters">
       <div><label>Desde</label><input type="date" id="x-desde" value="${filtro.desde}"></div>
@@ -279,8 +282,8 @@ function vLista() {
       <div><label>Cliente</label><select id="x-cliente">${opts(CLIENTES, filtro.cliente, 'Todos')}</select></div>
       <div><label>Ciudad</label><select id="x-ciudad">${opts(CIUDADES, filtro.ciudad, 'Todos')}</select></div>
     </div>
-    <div class="tw"><table><thead><tr><th>N.º</th><th>Estado</th><th>Creada</th><th>Creada por</th><th>Compañía</th><th>Ciudad</th><th>Cliente</th><th>Proveedor</th><th>Tipo de servicio</th><th class="num">Aux.</th><th>Servicio para</th><th>Placa / bodega</th><th>Lugar de actividad</th><th>N.º manifiesto</th><th>Observaciones</th><th class="num">Tarifa unitaria</th><th class="num">Total pedido</th><th class="num">Llegaron</th><th class="num">Total confirmado</th><th>Confirmación</th><th>Acciones</th></tr></thead><tbody>
-    ${lista.map(s => `<tr class="${s.anulacion ? 'anul' : ''}"><td><b>${s.id}</b></td><td>${estadoCelda(s)}</td><td>${fechaHora(s.creado)}</td><td>${esc(s.usuarioNombre)}<br><span class="muted">${esc(s.usuarioCorreo)}</span></td><td>${esc(s.compania || '—')}</td><td>${esc(s.ciudad)}</td><td>${esc(s.cliente)}</td><td>${esc(s.proveedor)}</td><td>${esc(s.servicio)}</td><td class="num">${s.numAux ?? '—'}</td><td>${s.fechaServicio ? esc(s.fechaServicio) + ' ' + esc(s.horaServicio) : '—'}</td><td>${s.tipoRef ? esc(s.tipoRef) + ': ' + esc(s.referencia) : '—'}</td><td>${esc(s.lugar || '—')}</td><td>${esc(s.manifiesto || '—')}</td><td>${esc(s.observaciones)}</td><td class="num">${cop(s.tarifa)}</td><td class="num"><b>${cop(s.tarifa != null && s.numAux ? s.tarifa * s.numAux : null)}</b></td>${celdasConf(s)}<td>${accionesCelda(s)}</td></tr>`).join('')
+    <div class="tw"><table><thead><tr><th>N.º</th><th>Estado</th><th>Creada</th><th>Creada por</th><th>Compañía</th><th>Ciudad</th><th>Cliente</th><th>Proveedor</th><th>Tipo de servicio</th><th class="num">Aux.</th><th>Servicio para</th><th>Placa / bodega</th><th>Lugar de actividad</th><th>N.º manifiesto</th><th>Observaciones</th>${V('<th class="num">Tarifa unitaria</th><th class="num">Total pedido</th>')}<th class="num">Llegaron</th>${V('<th class="num">Total confirmado</th>')}<th>Confirmación</th><th>Acciones</th></tr></thead><tbody>
+    ${lista.map(s => `<tr class="${s.anulacion ? 'anul' : ''}"><td><b>${s.id}</b></td><td>${estadoCelda(s)}</td><td>${fechaHora(s.creado)}</td><td>${esc(s.usuarioNombre)}<br><span class="muted">${esc(s.usuarioCorreo)}</span></td><td>${esc(s.compania || '—')}</td><td>${esc(s.ciudad)}</td><td>${esc(s.cliente)}</td><td>${esc(s.proveedor)}</td><td>${esc(s.servicio)}</td><td class="num">${s.numAux ?? '—'}</td><td>${s.fechaServicio ? esc(s.fechaServicio) + ' ' + esc(s.horaServicio) : '—'}</td><td>${s.tipoRef ? esc(s.tipoRef) + ': ' + esc(s.referencia) : '—'}</td><td>${esc(s.lugar || '—')}</td><td>${esc(s.manifiesto || '—')}</td><td>${esc(s.observaciones)}</td>${V(`<td class="num">${cop(s.tarifa)}</td><td class="num"><b>${cop(s.tarifa != null && s.numAux ? s.tarifa * s.numAux : null)}</b></td>`)}${celdasConf(s)}<td>${accionesCelda(s)}</td></tr>`).join('')
       || '<tr><td colspan="19" class="muted">Sin solicitudes para estos filtros.</td></tr>'}</tbody></table></div></div>`;
   [['desde', 'x-desde'], ['hasta', 'x-hasta'], ['usuario', 'x-usuario'], ['proveedor', 'x-proveedor'], ['compania', 'x-compania'], ['cliente', 'x-cliente'], ['ciudad', 'x-ciudad']]
     .forEach(([k, id]) => { const el = document.getElementById(id); if (el) el.onchange = () => { filtro[k] = el.value; vLista(); }; });
@@ -289,17 +292,17 @@ function vLista() {
   document.querySelectorAll('[data-anular]').forEach(b => b.onclick = () => accionAnular(b.dataset.anular, vLista));
   document.querySelectorAll('[data-aprobar]').forEach(b => b.onclick = () => accionAprobar(b.dataset.aprobar));
   document.querySelectorAll('[data-borrar]').forEach(b => b.onclick = () => accionBorrar(b.dataset.borrar, vLista));
-  $('#xls').onclick = () => descargar('Solicitudes', ['N.º', 'Fecha', 'Hora', 'Creada por (correo)', 'Nombre', 'Compañía', 'Ciudad', 'Cliente', 'Proveedor', 'Tipo de servicio', 'N.º auxiliares', 'Fecha del servicio', 'Hora del servicio', 'Tipo', 'Placa / bodega', 'Lugar de actividad', 'N.º manifiesto', 'Observaciones', 'Tarifa unitaria', 'Total pedido', 'Estado', 'Cantidad que llegó', 'Total confirmado', 'Confirmada por', 'Fecha confirmación', 'Observaciones confirmación', 'Soporte', 'Descuento', 'Valor del descuento', 'Motivo anulación', 'Anulada por', 'Fecha anulación', 'Aprobada por', 'Fecha aprobación', 'Observaciones aprobación'],
+  $('#xls').onclick = () => descargarSinValores('Solicitudes', ['N.º', 'Fecha', 'Hora', 'Creada por (correo)', 'Nombre', 'Compañía', 'Ciudad', 'Cliente', 'Proveedor', 'Tipo de servicio', 'N.º auxiliares', 'Fecha del servicio', 'Hora del servicio', 'Tipo', 'Placa / bodega', 'Lugar de actividad', 'N.º manifiesto', 'Observaciones', 'Tarifa unitaria', 'Total pedido', 'Estado', 'Cantidad que llegó', 'Total confirmado', 'Confirmada por', 'Fecha confirmación', 'Observaciones confirmación', 'Soporte', 'Descuento', 'Valor del descuento', 'Motivo anulación', 'Anulada por', 'Fecha anulación', 'Aprobada por', 'Fecha aprobación', 'Observaciones aprobación'],
     lista.map(s => { const d = new Date(s.creado); return [s.id, fechaISO(s.creado), d.toLocaleTimeString('es-CO'), s.usuarioCorreo, s.usuarioNombre, s.compania || '', s.ciudad, s.cliente, s.proveedor, s.servicio, s.numAux, s.fechaServicio, s.horaServicio, s.tipoRef, s.referencia, s.lugar || '', s.manifiesto || '', s.observaciones, s.tarifa, s.tarifa != null && s.numAux ? s.tarifa * s.numAux : null, estadoDe(s), s.confirmacion?.llegaron, s.confirmacion?.totalConfirmado, s.confirmacion?.usuarioCorreo, s.confirmacion ? fechaHora(s.confirmacion.at) : '', s.confirmacion?.observaciones, s.confirmacion?.soporte?.nombre, s.confirmacion?.descuento ? (s.confirmacion.descuento.tipo === 'TARDE' ? `Llegada tarde (10 % a ${s.confirmacion.descuento.cantidad} de ${s.confirmacion.llegaron})` : 'Cancelación') : '', s.confirmacion?.descuento ? s.confirmacion.descuento.base - s.confirmacion.totalConfirmado : null, s.anulacion?.motivo, s.anulacion?.usuarioCorreo, s.anulacion ? fechaHora(s.anulacion.at) : '', s.aprobacion?.usuarioCorreo, s.aprobacion ? fechaHora(s.aprobacion.at) : '', s.aprobacion?.observaciones]; }));
 }
 const estadoCelda = s => s.anulacion ? `<span class="pill off">${s.anulacion.porSoporte ? 'Rechazada' : 'Anulada'}</span>` : s.aprobacion ? '<span class="pill ok">Aprobada</span>' : s.confirmacion ? '<span class="pill">Confirmada</span>'
   : s.soporte?.estado === 'PENDIENTE' ? '<span class="pill pend">En Soporte</span>' : s.soporte?.estado === 'CAMBIOS' ? '<span class="pill pend">Cambios de Soporte</span>' : '<span class="pill pend">Pendiente</span>';
 function celdasConf(s) {
   const c = s.confirmacion;
-  if (s.anulacion) return `<td class="num">—</td><td class="num">—</td><td>${s.anulacion.porSoporte ? 'Rechazada' : 'Anulada'} ${fechaHora(s.anulacion.at)}<br><span class="muted">por ${esc(s.anulacion.usuarioNombre)}</span><br>${esc(s.anulacion.motivo)}</td>`;
-  if (!c) return `<td class="num">—</td><td class="num">—</td><td>${!habilitada(s) ? `<span class="muted">${s.soporte.estado === 'PENDIENTE' ? 'Esperando a Soporte Operativo' : 'Esperando tu respuesta a Soporte'}</span>` : puedeConfirmar() ? `<button class="btn sec" data-conf="${s.id}">Confirmar</button>` : '<span class="muted">Pendiente</span>'}</td>`;
+  if (s.anulacion) return `<td class="num">—</td>${V('<td class="num">—</td>')}<td>${s.anulacion.porSoporte ? 'Rechazada' : 'Anulada'} ${fechaHora(s.anulacion.at)}<br><span class="muted">por ${esc(s.anulacion.usuarioNombre)}</span><br>${esc(s.anulacion.motivo)}</td>`;
+  if (!c) return `<td class="num">—</td>${V('<td class="num">—</td>')}<td>${!habilitada(s) ? `<span class="muted">${s.soporte.estado === 'PENDIENTE' ? 'Esperando a Soporte Operativo' : 'Esperando tu respuesta a Soporte'}</span>` : puedeConfirmar() ? `<button class="btn sec" data-conf="${s.id}">Confirmar</button>` : '<span class="muted">Pendiente</span>'}</td>`;
   const dif = c.llegaron !== s.numAux;
-  return `<td class="num ${dif ? 'dif' : ''}">${c.llegaron} de ${s.numAux}</td><td class="num">${cop(c.totalConfirmado)}${c.descuento ? `<br><span class="muted">${c.descuento.tipo === 'TARDE' ? `Llegada tarde −10 % (a ${c.descuento.cantidad} de ${c.llegaron})` : 'Cancelación'}<br>antes ${cop(c.descuento.base)}</span>` : ''}</td>
+  return `<td class="num ${dif ? 'dif' : ''}">${c.llegaron} de ${s.numAux}</td>${V(`<td class="num">${cop(c.totalConfirmado)}${c.descuento ? `<br><span class="muted">${c.descuento.tipo === 'TARDE' ? `Llegada tarde −10 % (a ${c.descuento.cantidad} de ${c.llegaron})` : 'Cancelación'}<br>antes ${cop(c.descuento.base)}</span>` : ''}</td>`)}
     <td>${fechaHora(c.at)}<br><span class="muted">${esc(c.usuarioNombre)}</span>${c.observaciones ? `<br>${esc(c.observaciones)}` : ''}${c.soporte ? `<br><button class="btn sec" data-sop="${s.id}">Ver soporte</button>` : ""}${s.aprobacion ? `<br><b>Aprobada</b> ${fechaHora(s.aprobacion.at)}<br><span class="muted">por ${esc(s.aprobacion.usuarioNombre)}</span>${s.aprobacion.observaciones ? `<br>${esc(s.aprobacion.observaciones)}` : ''}` : ''}</td>`;
 }
 function accionesCelda(s) {
@@ -459,7 +462,7 @@ function vCamb() {
       ${datosSol(s)}
       <div class="info"><span class="muted">Solicitaste</span> <b>${s.numAux}</b> <span class="muted">auxiliares · Soporte propone</span> <b>${s.soporte.propuesta.numAux}</b>
         <br><span class="muted">${esc(s.soporte.usuarioNombre)} · ${fechaHora(s.soporte.at)}</span><br>${esc(s.soporte.observacion)}
-        ${s.tarifa != null ? `<br><span class="muted">Total con el cambio:</span> <b>${cop(s.tarifa * s.soporte.propuesta.numAux)}</b>` : ''}</div>
+        ${s.tarifa != null && verValores() ? `<br><span class="muted">Total con el cambio:</span> <b>${cop(s.tarifa * s.soporte.propuesta.numAux)}</b>` : ''}</div>
       <div class="bar" style="justify-content:flex-start;margin-top:10px"><button class="btn" data-cb="ACEPTAR" data-id="${s.id}">Aceptar cambios</button>
         <button class="btn sec danger" data-cb="RECHAZAR" data-id="${s.id}">Rechazar cambios</button></div></div>`).join('')
       || '<div class="card"><p class="muted" style="margin:0">No tienes cambios de Soporte por responder.</p></div>'}
@@ -757,7 +760,7 @@ function vConfirmar(id) {
       <div class="full"><button type="button" class="btn sec" id="c-desc-btn">Generar descuento</button>
         <div id="c-desc" class="info" hidden>
           <label style="display:flex;gap:8px;align-items:flex-start;font-weight:600;margin:0 0 8px"><input type="radio" name="c-dt" value="TARDE" style="width:auto;margin-top:3px"> 1. Llegada tarde (descuenta el 10 % del valor)</label>
-          <label style="display:flex;gap:8px;align-items:flex-start;font-weight:600;margin:0 0 8px"><input type="radio" name="c-dt" value="CANC" style="width:auto;margin-top:3px"> 2. Cancelación (el total de la solicitud cambia al valor que anotes)</label>
+          ${V('<label style="display:flex;gap:8px;align-items:flex-start;font-weight:600;margin:0 0 8px"><input type="radio" name="c-dt" value="CANC" style="width:auto;margin-top:3px"> 2. Cancelación (el total de la solicitud cambia al valor que anotes)</label>')}
           <div id="c-tarde-box" hidden><label>¿A cuántos auxiliares se aplica el 10 %? <span class="muted">(vacío = a todos los que llegaron)</span></label><input id="c-tarde-n" type="number" min="1" step="1" inputmode="numeric" placeholder="Todos"></div>
           <div id="c-canc-box" hidden><label>Nuevo total de la solicitud ($) *</label><input id="c-canc" type="number" min="0" step="1" inputmode="numeric" placeholder="Ej. 150000"></div>
           <div id="c-desc-res" style="margin-top:8px"></div>
@@ -781,7 +784,7 @@ function vConfirmar(id) {
       const dsc = descOk ? Math.round(s.tarifa * nT * .1) : 0;
       res = base == null ? '<span class="muted">Escribe primero cuántos auxiliares llegaron.</span>'
         : !descOk ? `<span style="color:var(--danger)">Escribe un número de auxiliares entre 1 y ${ll}.</span>`
-        : `Valor ${cop(base)} − 10 % de ${nT} de ${ll} auxiliar(es) (${cop(dsc)}) = <b>${cop(base - dsc)}</b>`;
+        : verValores() ? `Valor ${cop(base)} − 10 % de ${nT} de ${ll} auxiliar(es) (${cop(dsc)}) = <b>${cop(base - dsc)}</b>` : `Se descuenta el 10 % a ${nT} de ${ll} auxiliar(es).`;
     } else if (dt === 'CANC') {
       descOk = vc !== '' && Number.isInteger(vcn) && vcn >= 0;
       res = descOk ? `El total pasa de ${cop(pedido)} a <b>${cop(vcn)}</b>` : '<span class="muted">Anota el nuevo total (entero, 0 o más).</span>';
@@ -834,7 +837,7 @@ function vDocSol() {
       <div><label>Servicio desde</label><input type="date" id="d-desde" value="${ds.desde}"></div>
       <div><label>Servicio hasta</label><input type="date" id="d-hasta" value="${ds.hasta}"></div>
     </div>
-    <label style="display:flex;gap:8px;align-items:center;font-weight:600;margin:0 0 14px"><input type="checkbox" id="d-tar" style="width:auto" ${ds.tarifas ? 'checked' : ''}> Incluir tarifas y totales en el documento</label>
+    ${V(`<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin:0 0 14px"><input type="checkbox" id="d-tar" style="width:auto" ${ds.tarifas ? 'checked' : ''}> Incluir tarifas y totales en el documento</label>`)}
     ${ds.cliente ? `<p class="muted">${lista.length} servicio(s) para ${esc(ds.cliente)}${ds.desde || ds.hasta ? ' en el rango elegido' : ''}.</p>` : ''}
     ${lista.length ? `<div class="tw"><table><thead><tr><th>N.º</th><th>Para cuándo</th><th>Ciudad</th><th>Proveedor</th><th>Servicio</th><th class="num">Cant.</th><th>Placa / bodega</th><th>Lugar de actividad</th><th>N.º manifiesto</th></tr></thead><tbody>
       ${lista.map(s => `<tr><td>${s.id}${s.anulacion ? ' <span class="pill off">Anulada</span>' : ''}</td><td>${esc(s.fechaServicio)} ${esc(s.horaServicio)}</td><td>${esc(s.ciudad)}</td><td>${esc(s.proveedor)}</td><td>${esc(s.servicio)}</td><td class="num">${s.numAux}</td><td>${esc(s.tipoRef)}: ${esc(s.referencia)}</td><td>${esc(s.lugar || '—')}</td><td>${esc(s.manifiesto || '—')}</td></tr>`).join('')}</tbody></table></div>` : ''}
@@ -842,7 +845,7 @@ function vDocSol() {
   $('#d-cli').onchange = e => { ds.cliente = e.target.value; vDocSol(); };
   $('#d-desde').onchange = e => { ds.desde = e.target.value; vDocSol(); };
   $('#d-hasta').onchange = e => { ds.hasta = e.target.value; vDocSol(); };
-  $('#d-tar').onchange = e => { ds.tarifas = e.target.checked; };
+  if ($('#d-tar')) $('#d-tar').onchange = e => { ds.tarifas = e.target.checked; };
   $('#d-gen').onclick = () => abrirDocSol(lista);
 }
 // Valor vigente de una solicitud: si ya fue confirmada, el total confirmado (con llegada tarde o cancelación); si no, tarifa × solicitados
@@ -857,7 +860,7 @@ const notaConf = s => {
   return p.join(' · ');
 };
 function abrirDocSol(lista) {
-  const t = ds.tarifas;
+  const t = ds.tarifas && verValores();
   const fmt = f => f ? f.split('-').reverse().join('/') : '';
   const periodo = ds.desde || ds.hasta ? `${fmt(ds.desde) || '…'} al ${fmt(ds.hasta) || '…'}` : `${fmt(lista[0].fechaServicio)} al ${fmt(lista[lista.length - 1].fechaServicio)}`;
   const vigentes = lista.filter(activa), hayAnul = lista.some(s => s.anulacion);
@@ -1000,6 +1003,14 @@ function descargar(hoja, cab, filas) {
   ws['!cols'] = cab.map(() => ({ wch: 24 }));
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, hoja);
   XLSX.writeFile(wb, `Servicios complementarios - ${hoja} ${fechaISO(Date.now())}.xlsx`);
+}
+
+// Excel sin las columnas de dinero para quien no aprueba
+const COL_VALOR = ['Tarifa unitaria', 'Total pedido', 'Total confirmado', 'Valor del descuento'];
+function descargarSinValores(hoja, cab, filas) {
+  if (verValores()) return descargar(hoja, cab, filas);
+  const keep = cab.map((h, i) => COL_VALOR.includes(h) ? -1 : i).filter(i => i >= 0);
+  descargar(hoja, keep.map(i => cab[i]), filas.map(f => keep.map(i => f[i])));
 }
 
 // ---------- Usuarios (admin) ----------
