@@ -22,16 +22,17 @@ let filtro = { desde: '', hasta: '', usuario: '', proveedor: '', cliente: '', ci
 const ROLES = { admin: 'Administrador', crea_confirma: 'Crea y confirma', aprobador: 'Aprueba', sop_coord: 'Soporte · Coordinador', sop_ops: 'Soporte · Operaciones', sop_campo: 'Soporte · Personal operativo' };
 const puedeCrear = () => ['admin', 'crea_confirma', 'aprobador'].includes(sesionActual().rol);
 const puedeConfirmar = () => ['admin', 'crea_confirma', 'aprobador'].includes(sesionActual().rol);
-const puedeAnular = () => ['admin', 'crea_confirma', 'aprobador'].includes(sesionActual().rol);   // quien puede confirmar
+const puedeAnular = () => ['admin', 'crea_confirma', 'aprobador', 'sop_coord'].includes(sesionActual().rol);   // quien puede confirmar
 const puedeAprobar = () => ['admin', 'aprobador'].includes(sesionActual().rol);
 const primeraVista = () => sesionActual().rol === 'aprobador' ? 'aprob' : sesionActual().rol === 'sop_coord' ? 'sop' : sesionActual().rol === 'sop_ops' ? 'asig' : sesionActual().rol === 'sop_campo' ? 'mis' : 'nueva';
 const esCoordSop = () => ['admin', 'sop_coord'].includes(sesionActual().rol);   // acepta, propone cambios o rechaza
-const esOpsSop = () => ['admin', 'sop_ops'].includes(sesionActual().rol);       // crea personal, asigna y hace seguimiento
+const esOpsSop = () => ['admin', 'sop_ops', 'sop_coord'].includes(sesionActual().rol);   // crea personal, asigna y hace seguimiento (el Coordinador administra todo el módulo)
 const esSop = () => /^sop_/.test(sesionActual().rol);
 const enSoporte = s => s.soporte?.estado === 'PENDIENTE' && activa(s);
 const esMia = s => sesionActual().rol === 'admin' || s.usuarioCorreo === sesionActual().correo;
 const cambiosMios = () => db.solicitudes.filter(s => s.soporte?.estado === 'CAMBIOS' && activa(s) && esMia(s));
 const esAdmin = () => sesionActual().rol === 'admin';
+const puedeBorrar = s => esAdmin() || (sesionActual().rol === 'sop_coord' && s.proveedor === 'SOPORTE OPERATIVO');
 // Tarifas, totales y descuentos solo los ven quien aprueba y el administrador
 const verValores = () => ['admin', 'aprobador'].includes(sesionActual().rol);
 const V = html => verValores() ? html : '';
@@ -142,7 +143,7 @@ function pintarApp() {
   const itemsCoord = [['sop', 'Solicitudes de Soporte' + (nSop ? ` (${nSop})` : '')]];
   const itemsOps = [['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')], ['pers', 'Personal operativo']];
   const porAprobar = solicitudesVisibles().filter(s => s.confirmacion && !s.aprobacion && activa(s)).length;
-  const items = u.rol === 'sop_coord' ? itemsCoord : u.rol === 'sop_ops' ? itemsOps : u.rol === 'sop_campo' ? [['mis', 'Mis servicios']] : [...(puedeCrear() ? [['nueva', 'Nueva solicitud'], ['masiva', 'Carga masiva']] : []),
+  const items = u.rol === 'sop_coord' ? [...itemsCoord, ...itemsOps, ['lista', 'Solicitudes']] : u.rol === 'sop_ops' ? itemsOps : u.rol === 'sop_campo' ? [['mis', 'Mis servicios']] : [...(puedeCrear() ? [['nueva', 'Nueva solicitud'], ['masiva', 'Carga masiva']] : []),
     ...(puedeConfirmar() ? [['conf', 'Confirmaciones' + (pend ? ` (${pend})` : '')]] : []),
     ...(puedeCrear() ? [['camb', 'Respuestas de Soporte' + (nCamb ? ` (${nCamb})` : '')]] : []),
     ...(puedeAprobar() ? [['aprob', 'Por aprobar' + (porAprobar ? ` (${porAprobar})` : '')]] : []),
@@ -270,7 +271,7 @@ function vLista() {
   const lista = aplicarFiltro(base);
   const total = lista.filter(activa).reduce((a, s) => a + (s.tarifa || 0) * (s.numAux || 0), 0);
   const usuarios = [...new Set(base.map(s => s.usuarioCorreo))];
-  $('#main').innerHTML = `<div class="card"><div class="bar"><div><h1>${admin ? 'Solicitudes' : 'Mis solicitudes'}</h1>
+  $('#main').innerHTML = `<div class="card"><div class="bar"><div><h1>${admin || esSop() ? 'Solicitudes' : 'Mis solicitudes'}</h1>
     <p class="muted">${lista.length} registro(s)${V(' · total ' + cop(total))}</p></div>
     <button class="btn" id="xls" ${lista.length ? '' : 'disabled'}>Descargar Excel</button></div>
     <div class="filters">
@@ -308,7 +309,7 @@ function celdasConf(s) {
 function accionesCelda(s) {
   return (puedeAprobar() && activa(s) && s.confirmacion && !s.aprobacion ? `<button class="btn" data-aprobar="${s.id}">Aprobar</button> ` : '')
     + (puedeAnular() && activa(s) && !s.aprobacion ? `<button class="btn sec" data-anular="${s.id}">Anular</button> ` : '')
-    + (esAdmin() ? `<button class="btn sec danger" data-borrar="${s.id}">Borrar</button>` : '');
+    + (puedeBorrar(s) ? `<button class="btn sec danger" data-borrar="${s.id}">Borrar</button>` : '');
 }
 async function accionAnular(id, volver) {
   const motivo = prompt('Anular la solicitud ' + id + '. Escribe el motivo (obligatorio):');

@@ -258,7 +258,7 @@ async function confirmarSolicitud(id, { llegaron, observaciones, archivo, descue
 // Anular: «crea y confirma» o administrador; no si ya fue aprobada. No se puede deshacer.
 function anularSolicitud(id, motivo) {
   const u = sesionActual();
-  if (!['admin', 'crea_confirma', 'aprobador'].includes(u.rol)) return 'Solo quien confirma o el administrador puede anular solicitudes.';
+  if (!['admin', 'crea_confirma', 'aprobador', 'sop_coord'].includes(u.rol)) return 'Solo quien confirma, el Coordinador de Soporte o el administrador puede anular solicitudes.';
   const s = db.solicitudes.find(x => x.id === id);
   if (!s) return 'No se encontró la solicitud.';
   if (s.anulacion) return 'La solicitud ya está anulada.';
@@ -268,12 +268,14 @@ function anularSolicitud(id, motivo) {
 }
 // Borrar: solo el administrador, cualquier solicitud (también elimina su soporte)
 async function borrarSolicitud(id) {
-  if (sesionActual().rol !== 'admin') return 'Solo el administrador puede borrar registros.';
-  const ruta = db.solicitudes.find(x => x.id === id)?.confirmacion?.soporte?.ruta;
+  const sol = db.solicitudes.find(x => x.id === id);
+  if (!(sesionActual().rol === 'admin' || (sesionActual().rol === 'sop_coord' && sol?.proveedor === 'SOPORTE OPERATIVO'))) return 'Solo el administrador (o el Coordinador de Soporte, en solicitudes de Soporte) puede borrar registros.';
+  const ruta = sol?.confirmacion?.soporte?.ruta, selfies = (sol?.personal || []).map(p => p.selfie?.ruta).filter(Boolean);
   return intentar(async () => {
     const d = revisar(await sb.from('solicitudes').delete().eq('id', id).select('id'));
     if (!d.length) return 'No se encontró la solicitud.';
     if (ruta) await sb.storage.from(BUCKET).remove([ruta]);
+    if (selfies.length) await sb.storage.from(BUCKET_SELFIES).remove(selfies);
     await sincronizar().catch(() => {});
   });
 }
