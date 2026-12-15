@@ -147,13 +147,13 @@ function pintarApp() {
     ...(puedeConfirmar() ? [['conf', 'Confirmaciones' + (pend ? ` (${pend})` : '')]] : []),
     ...(puedeCrear() ? [['camb', 'Respuestas de Soporte' + (nCamb ? ` (${nCamb})` : '')]] : []),
     ...(puedeAprobar() ? [['aprob', 'Por aprobar' + (porAprobar ? ` (${porAprobar})` : '')]] : []),
-    ...(admin ? [...itemsCoord, ...itemsOps] : []),
     ['lista', 'Solicitudes'], ['docsol', 'Solicitud de servicio (documento)']];
-  if (admin) items.push(['usuarios', 'Usuarios'], ['accesos', 'Ingresos']);
-  if (!items.some(i => i[0] === vista)) vista = items[0][0];
+  // El administrador ve el menú en dos secciones: Servicios complementarios y Soporte Operativo
+  if (admin) { items.unshift(['#', 'Servicios complementarios']); items.push(['usuarios', 'Usuarios'], ['accesos', 'Ingresos'], ['#', 'Soporte Operativo'], ...itemsCoord, ...itemsOps); }
+  if (!items.some(i => i[0] === vista)) vista = items.find(i => i[0] !== '#')[0];
   $('#root').innerHTML = `<div class="layout">
     <aside class="side">${esSop() ? '<div class="logo-box sos-logo"><img src="logo-sos.jpg" alt="Soporte Operativo"></div><div class="ttl">Soporte Operativo</div>' : '<div class="logo-box"><span class="lw"><img src="logo-integra.png" alt="Integra"><i class="hat"></i><i class="hat b"></i></span></div><div class="ttl">Servicios complementarios</div>'}
-      <nav class="navs">${items.map(([k, l]) => `<button class="nav ${vista === k ? 'on' : ''}" data-v="${k}">${l}</button>`).join('')}</nav>
+      <nav class="navs">${items.map(([k, l]) => k === '#' ? `<div class="navh">${l}</div>` : `<button class="nav ${vista === k ? 'on' : ''}" data-v="${k}">${l}</button>`).join('')}</nav>
       <div class="who"><b>${esc(u.nombre)}</b><br><span class="muted" style="color:inherit;opacity:.7">${esc(u.correo)} · ${ROLES[u.rol]}</span>
         <button class="btn sec" id="mi-clave" style="color:inherit;border-color:rgba(255,255,255,.25)">Cambiar mi clave</button>
         <button class="btn sec" id="salir" style="color:inherit;border-color:rgba(255,255,255,.25)">Cerrar sesión</button></div></aside>

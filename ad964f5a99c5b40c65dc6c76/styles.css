@@ -144,3 +144,12 @@ body.sos .nav.on{background:#f3ad11;color:#0b2d63}
   .main>.card:has(>.deco) .grid>div:has(#f-serv){grid-column:span 2}
   .main>.filters{max-width:1240px !important}
 }
+/* Menú lateral más ancho y, para el administrador, en secciones */
+.navh{font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:800;opacity:.65;margin:16px 10px 4px;padding-top:12px;border-top:1px solid rgba(255,255,255,.14)}
+.navh:first-child{margin-top:4px;padding-top:0;border-top:0}
+@media (min-width:761px){
+  .side{width:290px;padding:18px 14px}
+  .side .nav{padding:9px 14px;font-size:15px}
+  .side .who{word-break:break-word}
+}
+@media (max-width:760px){.navh{display:none}}
