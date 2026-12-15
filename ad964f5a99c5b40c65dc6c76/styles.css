@@ -127,3 +127,10 @@ body.sos .nav.on{background:#f3ad11;color:#0b2d63}
 .fila-per .full{grid-column:1/-1}
 .card.aux{max-width:420px}
 @media (max-width:640px){.fila-per{grid-template-columns:1fr !important}}
+/* Menú lateral con muchas opciones (administrador): se desplaza y deja siempre visibles «Cambiar mi clave» y «Cerrar sesión» */
+@media (min-width:761px){
+  .side{overflow-y:auto;gap:2px}
+  .side .nav{padding:7px 12px}
+  .side .who{position:sticky;bottom:0;background:var(--side);margin-top:auto;flex:none}
+  .side .navs{flex:none}
+}
