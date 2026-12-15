@@ -33,6 +33,8 @@ const esAdmin = () => sesionActual().rol === 'admin';
 const activa = s => !s.anulacion;
 
 async function boot() {
+  const aux = new URLSearchParams(location.search).get('a');
+  if (aux) return pintarAuxiliar(aux);
   try {
     await sincronizar();
     if (sesionActual()) { vista = primeraVista(); return pintarApp(); }
@@ -62,6 +64,8 @@ function pintarContadores() {
   poner('conf', 'Confirmaciones', db.solicitudes.filter(s => !s.confirmacion && activa(s) && habilitada(s)).length);
   poner('sop', 'Solicitudes de Soporte', db.solicitudes.filter(enSoporte).length);
   poner('camb', 'Respuestas de Soporte', cambiosMios().length);
+  poner('asig', 'Asignar personal', db.solicitudes.filter(faltaAsignar).length);
+  poner('seg', 'Seguimiento', alertasSop().length);
   poner('aprob', 'Por aprobar', db.solicitudes.filter(s => s.confirmacion && !s.aprobacion && activa(s)).length);
 }
 async function actualizarSolo() {
@@ -75,7 +79,7 @@ async function actualizarSolo() {
     if (sesionActual().rol !== rol) return pintarApp();
     pintarContadores();
     if (datosEnPantalla() !== antes) porPintar = true;
-    const soloLectura = ['lista', 'aprob', 'accesos', 'sop', 'camb'].includes(vista) || (vista === 'conf' && !confId);
+    const soloLectura = ['lista', 'aprob', 'accesos', 'sop', 'camb', 'seg'].includes(vista) || (vista === 'conf' && !confId);
     const enUso = document.querySelector('.modal') || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName);
     if (porPintar && soloLectura && !enUso) {
       const y = window.scrollY, x = $('.tw')?.scrollLeft;
@@ -96,6 +100,7 @@ function cajaLogin(titulo, sub, cuerpo) {
     <div class="deco" aria-hidden="true"><span class="t">🎄</span><span class="m">⛄</span></div><div class="logo-box"><span class="lw"><img src="logo-integra.png" alt="Integra"><i class="hat"></i><i class="hat b"></i></span></div><h1>${titulo}</h1><p class="muted">${sub}</p>${cuerpo}<div class="err" id="err"></div></form></div>`;
 }
 function pintarLogin() {
+  document.body.classList.remove('sos');
   cajaLogin('Servicios Complementarios', 'Ingresa con tu correo y clave.', `
     <label for="correo">Correo</label><input id="correo" type="email" autocomplete="username" required autofocus>
     <label for="clave">Clave</label><input id="clave" type="password" autocomplete="current-password" required>
@@ -126,19 +131,21 @@ function pintarPrimerAdmin() {
 function pintarApp() {
   const u = sesionActual();
   const admin = u.rol === 'admin';
+  document.body.classList.toggle('sos', u.rol === 'soporte');
   const pend = solicitudesVisibles().filter(s => !s.confirmacion && activa(s) && habilitada(s)).length;
-  const nSop = db.solicitudes.filter(enSoporte).length, nCamb = cambiosMios().length;
+  const nSop = db.solicitudes.filter(enSoporte).length, nCamb = cambiosMios().length, nAsig = db.solicitudes.filter(faltaAsignar).length, nSeg = alertasSop().length;
+  const itemsSop = [['sop', 'Solicitudes de Soporte' + (nSop ? ` (${nSop})` : '')], ['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')]];
   const porAprobar = solicitudesVisibles().filter(s => s.confirmacion && !s.aprobacion && activa(s)).length;
-  const items = u.rol === 'soporte' ? [['sop', 'Solicitudes de Soporte' + (nSop ? ` (${nSop})` : '')]] : [...(puedeCrear() ? [['nueva', 'Nueva solicitud'], ['masiva', 'Carga masiva']] : []),
+  const items = u.rol === 'soporte' ? itemsSop : [...(puedeCrear() ? [['nueva', 'Nueva solicitud'], ['masiva', 'Carga masiva']] : []),
     ...(puedeConfirmar() ? [['conf', 'Confirmaciones' + (pend ? ` (${pend})` : '')]] : []),
     ...(puedeCrear() ? [['camb', 'Respuestas de Soporte' + (nCamb ? ` (${nCamb})` : '')]] : []),
     ...(puedeAprobar() ? [['aprob', 'Por aprobar' + (porAprobar ? ` (${porAprobar})` : '')]] : []),
-    ...(esSoporte() ? [['sop', 'Solicitudes de Soporte' + (nSop ? ` (${nSop})` : '')]] : []),
+    ...(esSoporte() ? itemsSop : []),
     ['lista', 'Solicitudes'], ['docsol', 'Solicitud de servicio (documento)']];
   if (admin) items.push(['usuarios', 'Usuarios'], ['accesos', 'Ingresos']);
   if (!items.some(i => i[0] === vista)) vista = items[0][0];
   $('#root').innerHTML = `<div class="layout">
-    <aside class="side"><div class="logo-box"><span class="lw"><img src="logo-integra.png" alt="Integra"><i class="hat"></i><i class="hat b"></i></span></div><div class="ttl">Servicios complementarios</div>
+    <aside class="side">${u.rol === 'soporte' ? '<div class="logo-box sos-logo"><img src="logo-sos.jpg" alt="Soporte Operativo"></div><div class="ttl">Soporte Operativo</div>' : '<div class="logo-box"><span class="lw"><img src="logo-integra.png" alt="Integra"><i class="hat"></i><i class="hat b"></i></span></div><div class="ttl">Servicios complementarios</div>'}
       <nav class="navs">${items.map(([k, l]) => `<button class="nav ${vista === k ? 'on' : ''}" data-v="${k}">${l}</button>`).join('')}</nav>
       <div class="who"><b>${esc(u.nombre)}</b><br><span class="muted" style="color:inherit;opacity:.7">${esc(u.correo)} · ${ROLES[u.rol]}</span>
         <button class="btn sec" id="mi-clave" style="color:inherit;border-color:rgba(255,255,255,.25)">Cambiar mi clave</button>
@@ -147,7 +154,7 @@ function pintarApp() {
   document.querySelectorAll('.nav').forEach(b => b.onclick = () => irA(b.dataset.v));
   $('#mi-clave').onclick = ventanaClave;
   $('#salir').onclick = async () => { await cerrarSesion(); boot(); };
-  ({ nueva: vNueva, masiva: vMasiva, conf: vConf, sop: vSop, camb: vCamb, aprob: vAprob, lista: vLista, docsol: vDocSol, usuarios: vUsuarios, accesos: vAccesos })[vista]();
+  ({ nueva: vNueva, masiva: vMasiva, conf: vConf, sop: vSop, asig: vAsig, seg: vSeg, camb: vCamb, aprob: vAprob, lista: vLista, docsol: vDocSol, usuarios: vUsuarios, accesos: vAccesos })[vista]();
 }
 
 // ---------- Cambiar mi clave ----------
@@ -468,6 +475,185 @@ function vCamb() {
     toast(a === 'ACEPTAR' ? 'Cambios aceptados: la solicitud ' + id + ' sigue su curso' : 'Cambios rechazados: la solicitud ' + id + ' quedó cerrada');
     pintarApp();
   });
+}
+
+// ---------- Soporte: asignar personal, seguimiento y selfies ----------
+const fechaServ = s => s.fechaServicio && s.horaServicio ? new Date(s.fechaServicio + 'T' + s.horaServicio + ':00') : null;
+const aceptadaSop = s => s.soporte && habilitada(s) && activa(s);
+const faltaAsignar = s => aceptadaSop(s) && !s.confirmacion && !personalCompleto(s);
+const nombreSelfie = (p, s) => `${p.nombre} (${p.cedula})`;
+function faltaTexto(min) {
+  const m = Math.abs(Math.round(min)), h = Math.floor(m / 60), r = m % 60;
+  return h >= 24 ? `${Math.floor(h / 24)} d ${h % 24} h` : h ? `${h} h ${r} min` : `${r} min`;
+}
+// Fase de una orden respecto a la hora del servicio: OK (faltan más de 2 h) · DOS_HORAS (faltan ≤ 2 h) · HORA (ya es la hora) · PASADA (más de 12 h después)
+function faseSeg(s, ahora = Date.now()) {
+  const t = fechaServ(s); if (!t) return { fase: 'OK', texto: 'Sin fecha' };
+  const min = (t.getTime() - ahora) / 60000;
+  if (min > 120) return { fase: 'OK', min, texto: 'Faltan ' + faltaTexto(min) };
+  if (min > 0) return { fase: 'DOS_HORAS', min, texto: 'Faltan ' + faltaTexto(min) };
+  if (min > -720) return { fase: 'HORA', min, texto: 'Pasó la hora hace ' + faltaTexto(min) };
+  return { fase: 'PASADA', min, texto: 'Hace ' + faltaTexto(min) };
+}
+// Alertas pendientes: 2 h antes (desde T−2 h) y a la hora (desde T); se apagan al registrar el seguimiento
+function alertasSop(ahora = Date.now()) {
+  const out = [];
+  db.solicitudes.filter(s => aceptadaSop(s) && !s.aprobacion).forEach(s => {
+    const f = faseSeg(s, ahora);
+    if (['DOS_HORAS', 'HORA'].includes(f.fase) && !s.seguimiento?.DOS_HORAS) out.push({ s, tipo: 'DOS_HORAS' });
+    if (f.fase === 'HORA' && !s.seguimiento?.HORA) out.push({ s, tipo: 'HORA' });
+  });
+  return out;
+}
+let alertasVistas = new Set();
+function pitido() {
+  try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.connect(g); g.connect(a.destination); o.frequency.value = 880; g.gain.value = .15; o.start(); o.stop(a.currentTime + .25); } catch (e) { /* sin sonido */ }
+}
+// Cada 30 s revisa si apareció una alerta nueva (por el paso del tiempo) y avisa en pantalla
+function vigilarAlertas() {
+  if (!$('.layout') || !sesionActual() || !esSoporte()) return;
+  const act = alertasSop(), claves = new Set(act.map(a => a.s.id + ':' + a.tipo));
+  const nuevas = act.filter(a => !alertasVistas.has(a.s.id + ':' + a.tipo));
+  alertasVistas = claves;
+  pintarContadores();
+  if (nuevas.length) {
+    pitido(); toast('⏰ ' + nuevas.map(a => a.s.id + (a.tipo === 'DOS_HORAS' ? ' (faltan 2 h)' : ' (es la hora)')).join(' · '));
+    if (vista === 'seg' && !document.querySelector('.modal') && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName)) pintarApp();
+  }
+}
+setInterval(vigilarAlertas, 30000);
+
+function enlaceWA(p, s) {
+  const tel = p.celular.length === 10 ? '57' + p.celular : p.celular;
+  const msg = `Hola ${p.nombre}. Tienes un servicio de Soporte Operativo (${s.id}) para ${s.fechaServicio} a las ${s.horaServicio}, en ${s.lugar}. El día del servicio, abre este enlace desde tu celular y tómate una selfie: ${enlaceAuxiliar(p.token)}`;
+  return `https://wa.me/${tel}?text=${encodeURIComponent(msg)}`;
+}
+async function verImagen(ruta, titulo) {
+  let blob; try { blob = await leerSelfie(ruta); } catch (e) { return toast(mensajeError(e)); }
+  const url = URL.createObjectURL(blob);
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = `<div class="modal-card"><div class="bar"><b>${esc(titulo)}</b><button class="btn" id="m-cerrar">Cerrar</button></div><div class="prev-box"><img class="prev-img" src="${url}" alt="${esc(titulo)}"></div></div>`;
+  const cerrar = () => { m.remove(); URL.revokeObjectURL(url); document.removeEventListener('keydown', esc27); };
+  const esc27 = e => { if (e.key === 'Escape') cerrar(); };
+  m.onclick = e => { if (e.target === m) cerrar(); };
+  document.addEventListener('keydown', esc27);
+  document.body.appendChild(m); m.querySelector('#m-cerrar').onclick = cerrar;
+}
+function enlazarImagenes() {
+  document.querySelectorAll('[data-selfie]').forEach(b => b.onclick = () => verImagen(b.dataset.selfie, b.dataset.t));
+  document.querySelectorAll('[data-copiar]').forEach(b => b.onclick = async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copiar); toast('Enlace copiado'); } catch (e) { prompt('Copia el enlace:', b.dataset.copiar); }
+  });
+}
+
+// Asignar personal: N filas obligatorias (nombre, cédula, celular). Al guardar, cada persona recibe su enlace para la selfie.
+function vAsig() {
+  if (!esSoporte()) { vista = 'nueva'; return vNueva(); }
+  const orden = (a, b) => (fechaServ(a)?.getTime() || 0) - (fechaServ(b)?.getTime() || 0);
+  const lista = db.solicitudes.filter(s => aceptadaSop(s) && !s.confirmacion).sort(orden);
+  const faltan = lista.filter(s => !personalCompleto(s)), listos = lista.filter(personalCompleto);
+  const tarjeta = s => { const n = Number(s.numAux), ps = s.personal || [];
+    return `<div class="card" style="margin-bottom:14px"><div class="bar"><b style="font-size:16px">${s.id}</b>
+      <span class="pill ${personalCompleto(s) ? 'ok' : 'pend'}">Personal ${ps.length} de ${n}</span></div>
+      ${datosSol(s)}
+      <h2 style="margin:12px 0 0;font-size:14px">Personal asignado (${n} ${n === 1 ? 'persona' : 'personas'}, todos los datos son obligatorios)</h2>
+      ${Array.from({ length: n }, (_, i) => { const p = ps[i] || {};
+        return `<div class="grid fila-per" style="grid-template-columns:2fr 1fr 1fr;gap:0 10px;align-items:end"><div><label>${i + 1}. Nombre completo</label><input id="as-${s.id}-${i}-n" maxlength="120" value="${esc(p.nombre || '')}" autocomplete="off"></div>
+          <div><label>Cédula</label><input id="as-${s.id}-${i}-c" inputmode="numeric" maxlength="15" value="${esc(p.cedula || '')}" autocomplete="off"></div>
+          <div><label>Celular</label><input id="as-${s.id}-${i}-t" inputmode="tel" maxlength="15" value="${esc(p.celular || '')}" autocomplete="off"></div>
+          ${p.token ? `<div class="full enl"><span class="muted">${p.selfie ? '✅ Selfie ' + fechaHora(p.selfie.at) : '⏳ Sin selfie'}</span>
+            <button class="btn sec" data-copiar="${esc(enlaceAuxiliar(p.token))}">Copiar enlace</button>
+            <a class="btn sec" href="${esc(enlaceWA(p, s))}" target="_blank" rel="noopener">Enviar por WhatsApp</a>
+            ${p.selfie ? `<button class="btn sec" data-selfie="${esc(p.selfie.ruta)}" data-t="${esc(p.nombre)}">Ver selfie</button>` : ''}</div>` : ''}</div>`; }).join('')}
+      <div class="err" id="as-err-${s.id}"></div>
+      <button class="btn" data-guardar="${s.id}">${personalCompleto(s) ? 'Actualizar personal' : 'Guardar personal'}</button></div>`; };
+  $('#main').innerHTML = `<h1 style="margin:0 0 4px">Asignar personal</h1>
+    <p class="muted" style="margin:0 0 14px">Para cada solicitud aceptada registra a las personas que prestarán el servicio: debes completar los datos de todas. Al guardar, cada una recibe su enlace para tomarse la selfie en el servicio.</p>
+    <h2 style="font-size:16px;margin:0 0 8px">Falta asignar (${faltan.length})</h2>
+    ${faltan.map(tarjeta).join('') || '<div class="card"><p class="muted" style="margin:0">No hay órdenes pendientes de asignar.</p></div>'}
+    <h2 style="font-size:16px;margin:18px 0 8px">Con personal asignado (${listos.length})</h2>
+    ${listos.map(tarjeta).join('') || '<div class="card"><p class="muted" style="margin:0">Aún no hay órdenes con personal asignado.</p></div>'}`;
+  enlazarImagenes();
+  document.querySelectorAll('[data-guardar]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.guardar, s = db.solicitudes.find(x => x.id === id), n = Number(s.numAux), err = $('#as-err-' + id);
+    const personal = Array.from({ length: n }, (_, i) => ({ nombre: $(`#as-${id}-${i}-n`).value.trim(), cedula: $(`#as-${id}-${i}-c`).value.trim(), celular: $(`#as-${id}-${i}-t`).value.trim() }));
+    const mal = personal.findIndex(p => !p.nombre || !p.cedula || !p.celular);
+    if (mal >= 0) return err.textContent = `Completa el nombre, la cédula y el celular de la persona ${mal + 1}. Se necesitan las ${n}.`;
+    b.disabled = true; err.textContent = '';
+    const e = await soporteAsignar(id, personal);
+    if (e) { b.disabled = false; return err.textContent = e; }
+    toast('Personal de ' + id + ' guardado. Ya puedes enviar los enlaces.'); pintarApp();
+  });
+}
+
+// Seguimiento: alertas 2 horas antes y a la hora del servicio, personal y selfies de cada orden
+function vSeg() {
+  if (!esSoporte()) { vista = 'nueva'; return vNueva(); }
+  const ahora = Date.now(), act = alertasSop(ahora);
+  const lista = db.solicitudes.filter(s => aceptadaSop(s) && !s.aprobacion && faseSeg(s, ahora).fase !== 'PASADA')
+    .sort((a, b) => (fechaServ(a)?.getTime() || 0) - (fechaServ(b)?.getTime() || 0));
+  const col = { OK: 'ok', DOS_HORAS: 'aviso', HORA: 'alerta' }, txt = { OK: 'En tiempo', DOS_HORAS: 'Seguimiento 2 h antes', HORA: 'Hora del servicio' };
+  const hecho = (s, t) => s.seguimiento?.[t] ? `<span class="muted">✅ ${fechaHora(s.seguimiento[t].at)} · ${esc(s.seguimiento[t].usuarioNombre)}${s.seguimiento[t].nota ? ' · ' + esc(s.seguimiento[t].nota) : ''}</span>` : '';
+  $('#main').innerHTML = `<h1 style="margin:0 0 4px">Seguimiento de órdenes</h1>
+    <p class="muted" style="margin:0 0 10px">Cada orden aceptada genera dos alertas: <b>2 horas antes</b> del servicio y <b>a la hora</b> del servicio. Se apagan cuando registras el seguimiento.</p>
+    ${act.length ? `<div class="warn" style="margin:0 0 14px"><b>⏰ ${act.length} alerta(s) pendiente(s):</b> ${act.map(a => `${a.s.id} (${a.tipo === 'DOS_HORAS' ? '2 h antes' : 'a la hora'})`).join(' · ')}</div>` : ''}
+    ${lista.map(s => { const f = faseSeg(s, ahora), n = Number(s.numAux), ps = s.personal || [], conSelfie = ps.filter(p => p.selfie).length;
+      const pdos = f.fase !== 'OK' && !s.seguimiento?.DOS_HORAS, phora = f.fase === 'HORA' && !s.seguimiento?.HORA;
+      return `<div class="card seg ${col[f.fase]}" style="margin-bottom:12px"><div class="bar"><div><b style="font-size:16px">${s.id}</b> <span class="pill ${f.fase === 'OK' ? '' : f.fase === 'HORA' ? 'alerta' : 'aviso'}">${txt[f.fase]}</span>
+        <span class="muted"> ${esc(f.texto)}</span></div><div><b>${esc(s.fechaServicio)} ${esc(s.horaServicio)}</b></div></div>
+        <p style="margin:6px 0"><b>${esc(s.servicio)}</b> <span class="muted">${esc(s.cliente)} · ${esc(s.ciudad)} · ${esc(s.lugar || '')}</span></p>
+        <p style="margin:4px 0">Personal: <b>${ps.length} de ${n}</b>${personalCompleto(s) ? '' : ' <span class="pill alerta">Falta asignar</span>'} · Selfies: <b>${conSelfie} de ${n}</b></p>
+        ${ps.length ? `<div class="chips">${ps.map(p => `<span class="chip ${p.selfie ? 'si' : 'no'}">${p.selfie ? '✅' : '⏳'} ${esc(p.nombre)}${p.selfie ? ` <button class="btn sec" data-selfie="${esc(p.selfie.ruta)}" data-t="${esc(p.nombre)}">ver</button>` : ` · <a href="tel:${esc(p.celular)}">${esc(p.celular)}</a>`}</span>`).join('')}</div>` : ''}
+        <div class="bar" style="justify-content:flex-start;margin-top:8px;gap:10px;flex-wrap:wrap">
+          ${s.seguimiento?.DOS_HORAS ? hecho(s, 'DOS_HORAS') : `<button class="btn ${pdos ? '' : 'sec'}" data-seg="DOS_HORAS" data-id="${s.id}">Registrar seguimiento 2 h antes</button>`}
+          ${s.seguimiento?.HORA ? hecho(s, 'HORA') : `<button class="btn ${phora ? '' : 'sec'}" data-seg="HORA" data-id="${s.id}">Registrar seguimiento a la hora</button>`}</div></div>`; }).join('')
+      || '<div class="card"><p class="muted" style="margin:0">No hay órdenes aceptadas por seguir.</p></div>'}`;
+  enlazarImagenes();
+  document.querySelectorAll('[data-seg]').forEach(b => b.onclick = async () => {
+    const nota = prompt('Seguimiento de ' + b.dataset.id + (b.dataset.seg === 'DOS_HORAS' ? ' (2 horas antes)' : ' (a la hora)') + '.\nNota (opcional) — Aceptar para registrar:');
+    if (nota === null) return;
+    b.disabled = true;
+    const err = await soporteSeguimiento(b.dataset.id, b.dataset.seg, nota.trim());
+    if (err) { b.disabled = false; return toast(err); }
+    toast('Seguimiento registrado'); pintarApp();
+  });
+}
+
+// ---------- Auxiliar: enlace personal para la selfie (sin sesión, pensado para el celular) ----------
+async function pintarAuxiliar(token) {
+  document.body.classList.add('sos');
+  const caja = cuerpo => { $('#root').innerHTML = `<div class="login-wrap"><div class="card login aux"><div class="logo-box sos-logo"><img src="logo-sos.jpg" alt="Soporte Operativo"></div>${cuerpo}</div></div>`; };
+  caja('<p class="muted">Cargando…</p>');
+  let info;
+  try { info = await auxiliarInfo(token); } catch (e) { return caja(`<h1>No se pudo cargar</h1><p class="muted">${esc(mensajeError(e))}</p><button class="btn full" onclick="location.reload()">Reintentar</button>`); }
+  if (!info || info.anulada) return caja(`<h1>Enlace no válido</h1><p class="muted">${info?.anulada ? 'Esta orden fue anulada.' : 'Este enlace no existe o ya no está vigente.'} Comunícate con Soporte Operativo.</p>`);
+  const pintar = (extra = '') => {
+    caja(`<h1>Hola, ${esc(info.nombre)}</h1>
+      <table class="kv" style="margin:6px 0 10px"><tr><td>Orden</td><td><b>${esc(info.id)}</b></td></tr><tr><td>Servicio</td><td>${esc(info.servicio)}</td></tr>
+        <tr><td>Cliente</td><td>${esc(info.cliente)} · ${esc(info.ciudad)}</td></tr><tr><td>Cuándo</td><td><b>${esc(info.fecha)} ${esc(info.hora)}</b></td></tr>
+        ${info.lugar ? `<tr><td>Lugar</td><td>${esc(info.lugar)}</td></tr>` : ''}</table>
+      ${info.selfieAt ? `<div class="info">✅ Tu selfie ya fue enviada (${fechaHora(info.selfieAt)}). Si hace falta, puedes enviar otra.</div>` : '<p class="muted">Cuando llegues al servicio, tómate una selfie y envíala.</p>'}
+      ${extra}
+      <input type="file" id="a-foto" accept="image/*" capture="user" hidden>
+      <div id="a-prev"></div><div class="err" id="a-err"></div>
+      <button class="btn full" id="a-tomar">📷 Tomar selfie</button>
+      <button class="btn full" id="a-enviar" hidden>Enviar esta foto</button>`);
+    let archivo = null;
+    $('#a-tomar').onclick = () => $('#a-foto').click();
+    $('#a-foto').onchange = e => {
+      archivo = e.target.files[0]; if (!archivo) return;
+      $('#a-err').textContent = '';
+      $('#a-prev').innerHTML = `<img class="prev-img" style="margin-top:12px;border-radius:12px;max-height:340px" src="${URL.createObjectURL(archivo)}" alt="Tu selfie">`;
+      $('#a-enviar').hidden = false; $('#a-tomar').textContent = '📷 Tomar otra';
+    };
+    $('#a-enviar').onclick = async () => {
+      if (!archivo) return;
+      $('#a-enviar').disabled = true; $('#a-tomar').disabled = true; $('#a-enviar').textContent = 'Enviando…';
+      try { await auxiliarEnviarSelfie(token, info.id, archivo); info.selfieAt = Date.now(); pintar('<div class="info">✅ ¡Listo! Tu selfie fue enviada.</div>'); }
+      catch (e) { $('#a-enviar').disabled = false; $('#a-tomar').disabled = false; $('#a-enviar').textContent = 'Enviar esta foto'; $('#a-err').textContent = mensajeError(e); }
+    };
+  };
+  pintar();
 }
 
 // ---------- Confirmaciones ----------

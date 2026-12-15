@@ -134,11 +134,11 @@ async function marcar(s, campo, valor) {
   await sincronizar().catch(() => {});
 }
 // Las fotos se reducen (máx. 1600 px, JPG) para que no llenen el almacenamiento
-async function prepararSoporte(file) {
+async function prepararSoporte(file, maxLado = 1600) {
   if (file.type.startsWith('image/')) {
     try {
       const bmp = await createImageBitmap(file);
-      const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+      const k = Math.min(1, maxLado / Math.max(bmp.width, bmp.height));
       const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
       cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
       const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .8));
@@ -153,6 +153,32 @@ async function prepararSoporte(file) {
 const habilitada = s => !s.soporte || ['ACEPTADA', 'CAMBIOS_ACEPTADOS'].includes(s.soporte.estado);   // ya puede confirmarse
 const estadoDe = s => s.anulacion ? (s.anulacion.porSoporte ? 'RECHAZADA' : 'ANULADA') : s.aprobacion ? 'APROBADA' : s.confirmacion ? 'CONFIRMADA'
   : s.soporte?.estado === 'PENDIENTE' ? 'EN SOPORTE' : s.soporte?.estado === 'CAMBIOS' ? 'CAMBIOS DE SOPORTE' : 'PENDIENTE';
+// Personal de la orden, seguimiento y selfies (Soporte Operativo)
+const BUCKET_SELFIES = 'selfies';
+const personalCompleto = s => Array.isArray(s.personal) && s.personal.length === Number(s.numAux);
+const enlaceAuxiliar = token => location.href.split('#')[0].split('?')[0] + '?a=' + token;
+const RPC_FALTA = 'Falta ejecutar en Supabase la actualización 6 (personal, seguimiento y selfies).';
+async function rpcSop(nombre, args) {
+  const r = await sb.rpc(nombre, args);
+  if (r.error && /could not find the function/i.test(r.error.message)) throw new Error(RPC_FALTA);
+  return revisar(r);
+}
+function soporteAsignar(id, personal) {
+  return intentar(async () => { await rpcSop('soporte_asignar', { p_id: id, p_personal: personal }); await sincronizar().catch(() => {}); });
+}
+function soporteSeguimiento(id, tipo, nota) {
+  return intentar(async () => { await rpcSop('soporte_seguimiento', { p_id: id, p_tipo: tipo, p_nota: nota || '' }); await sincronizar().catch(() => {}); });
+}
+async function leerSelfie(ruta) { return revisar(await sb.storage.from(BUCKET_SELFIES).download(ruta)); }
+// El auxiliar no tiene sesión: entra con el enlace personal (token) y solo puede ver su orden y subir su selfie
+async function auxiliarInfo(token) { return await rpcSop('auxiliar_info', { p_token: token }); }
+async function auxiliarEnviarSelfie(token, id, archivo) {
+  const p = await prepararSoporte(archivo, 1200);
+  if (p.blob.size > 3 * 1024 * 1024) throw new Error('La foto pesa más de 3 MB. Intenta de nuevo.');
+  const ruta = `${id}/${token}-${Date.now()}.jpg`;
+  revisar(await sb.storage.from(BUCKET_SELFIES).upload(ruta, p.blob, { contentType: p.tipo }));
+  await rpcSop('auxiliar_selfie', { p_token: token, p_ruta: ruta });
+}
 // Soporte responde (aceptar / proponer cambios / rechazar) y el solicitante responde a los cambios; las reglas las valida el servidor
 function soporteResponder(id, accion, num, obs) {
   return intentar(async () => {

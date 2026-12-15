@@ -111,3 +111,19 @@ button,.btn,.nav{touch-action:manipulation}
 @media (max-width:420px){.filters{grid-template-columns:1fr}}
 .card>.deco~h1,.card>.deco~p.muted{padding-right:190px}.login>.deco~h1,.login>.deco~p.muted{padding-right:0}
 @media (max-width:760px){.card>.deco~h1,.card>.deco~p.muted{padding-right:100px}.login>.deco~h1,.login>.deco~p.muted{padding-right:0}}
+
+/* ---- Módulo de Soporte Operativo (colores y logo de SOS: azul y amarillo) ---- */
+body.sos{--bg:#f3f5fa;--line:#dbe2f0;--accent:#f3ad11;--accent-strong:#0b3d78;--accent-soft:#e8eefb;--side:#0b2d63;--side-ink:#e9eefb}
+@media (prefers-color-scheme:dark){body.sos{--bg:#0b1020;--card:#141c30;--line:#26324e;--accent-soft:#1b2745;--accent-strong:#2f6fc4;--side:#08122b}}
+body.sos .side{background:linear-gradient(180deg,#003a88 0%,#0b2d63 100%)}
+body.sos .nav.on{background:#f3ad11;color:#0b2d63}
+.logo-box.sos-logo{padding:0;overflow:hidden;background:none;width:130px;margin:6px auto 16px;border-radius:18px}
+.login .logo-box.sos-logo{border:0;max-width:130px;margin:0 auto 14px}
+.pill.alerta{background:#fde8e6;color:var(--danger)}
+.pill.aviso{background:#fff4e5;color:#7a4b00}
+.card.seg{border-left:6px solid var(--line)}.card.seg.aviso{border-left-color:#f3ad11}.card.seg.alerta{border-left-color:var(--danger)}.card.seg.ok{border-left-color:#2f6fc4}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.chip{border:1px solid var(--line);border-radius:99px;padding:3px 10px;font-size:12px}.chip .btn{padding:0 8px;min-height:0;font-size:11px}.chip.si{background:var(--accent-soft)}
+.enl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 10px}.enl .btn{padding:6px 12px;min-height:0;font-size:12px}
+.fila-per .full{grid-column:1/-1}
+.card.aux{max-width:420px}
+@media (max-width:640px){.fila-per{grid-template-columns:1fr !important}}
