@@ -100,10 +100,10 @@ function iniciarSesion(correo, clave) {
 }
 async function cerrarSesion() { await sb.auth.signOut({ scope: 'local' }); yo = null; db = { usuarios: [], solicitudes: [], accesos: [] }; }
 
-function datosSolicitud({ ciudad, cliente, proveedor, servicio, numAux, fecha, hora, tipoRef, referencia, lugar, manifiesto, observaciones }) {
+function datosSolicitud({ compania, ciudad, cliente, proveedor, servicio, numAux, fecha, hora, tipoRef, referencia, lugar, manifiesto, observaciones }) {
   const s = serviciosPara(proveedor, ciudad).find(x => x.servicio === servicio);
   return {
-    ciudad, cliente, proveedor, servicio,
+    compania, ciudad, cliente, proveedor, servicio,
     numAux: Number(numAux), fechaServicio: fecha, horaServicio: hora, tipoRef, referencia, lugar: (lugar || '').trim(), manifiesto: manifiesto || '', observaciones,
     tarifa: s ? s.tarifa : null,
     total: s ? s.tarifa * Number(numAux) : null
