@@ -148,12 +148,32 @@ async function prepararSoporte(file) {
   return { blob: file, tipo: file.type || 'application/octet-stream', nombre: file.name };
 }
 
-const estadoDe = s => s.anulacion ? 'ANULADA' : s.aprobacion ? 'APROBADA' : s.confirmacion ? 'CONFIRMADA' : 'PENDIENTE';
+// Flujo de Soporte Operativo: las solicitudes de ese proveedor llevan s.soporte = { estado: PENDIENTE | CAMBIOS | ACEPTADA | CAMBIOS_ACEPTADOS | RECHAZADA | CAMBIOS_RECHAZADOS }.
+// Las solicitudes anteriores a este flujo no tienen s.soporte y siguen como siempre.
+const habilitada = s => !s.soporte || ['ACEPTADA', 'CAMBIOS_ACEPTADOS'].includes(s.soporte.estado);   // ya puede confirmarse
+const estadoDe = s => s.anulacion ? (s.anulacion.porSoporte ? 'RECHAZADA' : 'ANULADA') : s.aprobacion ? 'APROBADA' : s.confirmacion ? 'CONFIRMADA'
+  : s.soporte?.estado === 'PENDIENTE' ? 'EN SOPORTE' : s.soporte?.estado === 'CAMBIOS' ? 'CAMBIOS DE SOPORTE' : 'PENDIENTE';
+// Soporte responde (aceptar / proponer cambios / rechazar) y el solicitante responde a los cambios; las reglas las valida el servidor
+function soporteResponder(id, accion, num, obs) {
+  return intentar(async () => {
+    const r = await sb.rpc('soporte_responder', { p_id: id, p_accion: accion, p_num: num ?? null, p_obs: obs || '' });
+    if (r.error && /could not find the function/i.test(r.error.message)) return 'Falta ejecutar en Supabase la actualización 5 (módulo de Soporte).';
+    revisar(r); await sincronizar().catch(() => {});
+  });
+}
+function solicitanteResponder(id, accion) {
+  return intentar(async () => {
+    const r = await sb.rpc('solicitante_responder', { p_id: id, p_accion: accion });
+    if (r.error && /could not find the function/i.test(r.error.message)) return 'Falta ejecutar en Supabase la actualización 5 (módulo de Soporte).';
+    revisar(r); await sincronizar().catch(() => {});
+  });
+}
 async function confirmarSolicitud(id, { llegaron, observaciones, archivo, descuento }) {
   const u = sesionActual();
   const s = db.solicitudes.find(x => x.id === id);
   if (!['admin', 'crea_confirma', 'aprobador'].includes(u.rol)) return 'Tu usuario no puede confirmar.';
   if (!s || s.confirmacion || s.anulacion) return 'Esta solicitud ya fue confirmada o anulada.';
+  if (!habilitada(s)) return 'Soporte Operativo aún no ha aceptado esta solicitud.';
   if (!Number.isInteger(Number(llegaron)) || Number(llegaron) < 0 || Number(llegaron) > s.numAux) return 'El número de auxiliares que llegaron no puede ser mayor al solicitado.';
   const sinSoporte = descuento?.tipo === 'CANC' && !archivo;   // en cancelación el soporte es opcional
   if (!archivo && !sinSoporte) return 'Falta el soporte.';
