@@ -211,6 +211,13 @@ function soporteResponder(id, accion, num, obs) {
     revisar(r); await sincronizar().catch(() => {});
   });
 }
+function soporteReabrir(id) {
+  return intentar(async () => {
+    const r = await sb.rpc('soporte_reabrir', { p_id: id });
+    if (r.error && /could not find the function/i.test(r.error.message)) return 'Falta ejecutar en Supabase la actualización 10 (corregir respuesta).';
+    revisar(r); await sincronizar().catch(() => {});
+  });
+}
 function solicitanteResponder(id, accion) {
   return intentar(async () => {
     const r = await sb.rpc('solicitante_responder', { p_id: id, p_accion: accion });

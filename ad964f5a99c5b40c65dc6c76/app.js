@@ -411,6 +411,7 @@ const datosSol = s => `<table class="kv"><tr><td>Solicitó</td><td>${esc(s.usuar
   ${s.manifiesto ? `<tr><td>N.º de manifiesto</td><td>${esc(s.manifiesto)}</td></tr>` : ''}
   ${s.observaciones ? `<tr><td>Observaciones</td><td>${esc(s.observaciones)}</td></tr>` : ''}</table>`;
 const auxTexto = s => s.soporte?.numAuxOriginal != null && s.soporte.numAuxOriginal !== s.numAux ? `${s.numAux} <span class="muted">(pedidos ${s.soporte.numAuxOriginal})</span>` : String(s.numAux ?? '—');
+const reabrible = s => activa(s) && !s.confirmacion && ['ACEPTADA', 'CAMBIOS'].includes(s.soporte?.estado) && !(s.personal || []).some(p => p.selfie);
 function vSop() {
   if (!esCoordSop()) { vista = 'nueva'; return vNueva(); }
   const pend = db.solicitudes.filter(enSoporte).slice().reverse();
@@ -431,12 +432,16 @@ function vSop() {
     <div class="card"><h2 style="margin:0 0 8px;font-size:16px">Historial de Soporte</h2>
     <div class="tw"><table><thead><tr><th>N.º</th><th>Estado</th><th>Solicitó</th><th>Cliente</th><th>Ciudad</th><th>Servicio</th><th>Para cuándo</th><th class="num">Auxiliares</th><th>Respuesta de Soporte</th></tr></thead><tbody>
     ${hist.map(s => { const so = s.soporte; return `<tr class="${s.anulacion ? 'anul' : ''}"><td><b>${s.id}</b></td><td>${esc(TEXTO_SOP[so.estado] || so.estado)}</td><td>${esc(s.usuarioNombre)}</td><td>${esc(s.cliente)}</td><td>${esc(s.ciudad)}</td><td>${esc(s.servicio)}</td><td>${esc(s.fechaServicio || '')} ${esc(s.horaServicio || '')}</td><td class="num">${auxTexto(s)}</td>
-      <td>${so.at ? `${fechaHora(so.at)}<br><span class="muted">${esc(so.usuarioNombre)}</span>` : '—'}${so.propuesta ? `<br>Propuso ${so.propuesta.numAux} auxiliares` : ''}${so.observacion ? `<br>${esc(so.observacion)}` : ''}</td></tr>`; }).join('')
+      <td>${so.at ? `${fechaHora(so.at)}<br><span class="muted">${esc(so.usuarioNombre)}</span>` : '—'}${so.propuesta ? `<br>Propuso ${so.propuesta.numAux} auxiliares` : ''}${so.observacion ? `<br>${esc(so.observacion)}` : ''}${reabrible(s) ? `<br><button class="btn sec" data-reabrir="${s.id}" style="margin-top:6px">Corregir respuesta</button>` : ''}</td></tr>`; }).join('')
       || '<tr><td colspan="9" class="muted">Aún no hay solicitudes respondidas.</td></tr>'}</tbody></table></div></div>`;
   document.querySelectorAll('[data-sp]').forEach(b => b.onclick = async () => {
     const id = b.dataset.id, a = b.dataset.sp, s = db.solicitudes.find(x => x.id === id);
     const n = Number($(`#sp-n-${id}`).value), o = $(`#sp-o-${id}`).value.trim();
     if (!s) return;
+    if (a === 'ACEPTAR') {
+      if (n !== s.numAux) return toast(`Cambiaste la cantidad a ${n || '(vacío)'}. «Aceptar» no aplica cambios: usa «Proponer cambios».`);
+      if (!confirm(`¿Aceptar la solicitud ${id} tal como está, por ${s.numAux} auxiliares?\n\nSi quieres cambiar la cantidad, pulsa Cancelar y usa «Proponer cambios».`)) return;
+    }
     if (a === 'CAMBIOS') {
       if (!Number.isInteger(n) || n < 1 || n > 999) return toast('Escribe la cantidad propuesta (entero de 1 a 999).');
       if (n === s.numAux) return toast('La cantidad es la misma que la solicitada. Si estás de acuerdo, acepta la solicitud.');
@@ -450,6 +455,16 @@ function vSop() {
     const err = await soporteResponder(id, a, a === 'CAMBIOS' ? n : null, o);
     if (err) { document.querySelectorAll('[data-sp]').forEach(x => x.disabled = false); return toast(err); }
     toast(a === 'ACEPTAR' ? 'Solicitud ' + id + ' aceptada' : a === 'CAMBIOS' ? 'Cambios enviados al solicitante' : 'Solicitud ' + id + ' rechazada y devuelta al solicitante');
+    pintarApp();
+  });
+  document.querySelectorAll('[data-reabrir]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.reabrir, s = db.solicitudes.find(x => x.id === id);
+    if (!s) return;
+    if (!confirm(`¿Corregir la respuesta de la solicitud ${id}? Vuelve a «Pendiente de Soporte» para responderla de nuevo.${s.personal?.length ? '\n\nSe quitará el personal que ya tiene asignado.' : ''}`)) return;
+    b.disabled = true;
+    const err = await soporteReabrir(id);
+    if (err) { b.disabled = false; return toast(err); }
+    toast('Solicitud ' + id + ' devuelta a pendiente');
     pintarApp();
   });
 }
