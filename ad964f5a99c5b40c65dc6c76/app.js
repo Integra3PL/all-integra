@@ -24,8 +24,8 @@ const puedeCrear = () => ['admin', 'crea_confirma', 'aprobador'].includes(sesion
 const puedeConfirmar = () => ['admin', 'crea_confirma', 'aprobador'].includes(sesionActual().rol);
 const puedeAnular = () => ['admin', 'crea_confirma', 'aprobador', 'sop_coord'].includes(sesionActual().rol);   // quien puede confirmar
 const puedeAprobar = () => ['admin', 'aprobador'].includes(sesionActual().rol);
-const primeraVista = () => sesionActual().rol === 'aprobador' ? 'aprob' : sesionActual().rol === 'sop_coord' ? 'sop' : sesionActual().rol === 'sop_ops' ? 'asig' : sesionActual().rol === 'sop_campo' ? 'mis' : 'nueva';
-const esCoordSop = () => ['admin', 'sop_coord'].includes(sesionActual().rol);   // acepta, propone cambios o rechaza
+const primeraVista = () => sesionActual().rol === 'aprobador' ? 'aprob' : sesionActual().rol === 'sop_coord' || sesionActual().rol === 'sop_ops' ? 'sop' : sesionActual().rol === 'sop_campo' ? 'mis' : 'nueva';
+const esCoordSop = () => ['admin', 'sop_coord', 'sop_ops'].includes(sesionActual().rol);   // acepta, propone cambios o rechaza
 const esOpsSop = () => ['admin', 'sop_ops', 'sop_coord'].includes(sesionActual().rol);   // crea personal, asigna y hace seguimiento (el Coordinador administra todo el módulo)
 const esSop = () => /^sop_/.test(sesionActual().rol);
 const enSoporte = s => s.soporte?.estado === 'PENDIENTE' && activa(s);
@@ -143,7 +143,7 @@ function pintarApp() {
   const itemsCoord = [['sop', 'Solicitudes de Soporte' + (nSop ? ` (${nSop})` : '')]];
   const itemsOps = [['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')], ['pers', 'Personal operativo']];
   const porAprobar = solicitudesVisibles().filter(s => s.confirmacion && !s.aprobacion && activa(s)).length;
-  const items = u.rol === 'sop_coord' ? [...itemsCoord, ...itemsOps, ['lista', 'Solicitudes']] : u.rol === 'sop_ops' ? itemsOps : u.rol === 'sop_campo' ? [['mis', 'Mis servicios']] : [...(puedeCrear() ? [['nueva', 'Nueva solicitud'], ['masiva', 'Carga masiva']] : []),
+  const items = u.rol === 'sop_coord' ? [...itemsCoord, ...itemsOps, ['lista', 'Solicitudes']] : u.rol === 'sop_ops' ? [...itemsCoord, ...itemsOps] : u.rol === 'sop_campo' ? [['mis', 'Mis servicios']] : [...(puedeCrear() ? [['nueva', 'Nueva solicitud'], ['masiva', 'Carga masiva']] : []),
     ...(puedeConfirmar() ? [['conf', 'Confirmaciones' + (pend ? ` (${pend})` : '')]] : []),
     ...(puedeCrear() ? [['camb', 'Respuestas de Soporte' + (nCamb ? ` (${nCamb})` : '')]] : []),
     ...(puedeAprobar() ? [['aprob', 'Por aprobar' + (porAprobar ? ` (${porAprobar})` : '')]] : []),
@@ -1021,7 +1021,7 @@ function vUsuarios() {
       <div><label>Nombre</label><input id="u-nombre" required></div>
       <div><label>Correo</label><input id="u-correo" type="email" required></div>
       <div><label>Clave inicial (mín. 6)</label><input id="u-clave" type="text" minlength="6" required></div>
-      <div><label>Rol</label><select id="u-rol"><option value="crea_confirma">Crea y confirma (crea, confirma y anula)</option><option value="aprobador">Aprueba (crea, confirma, anula y aprueba)</option><option value="sop_coord">Soporte · Coordinador (acepta, propone cambios o rechaza)</option><option value="sop_ops">Soporte · Operaciones (crea personal, asigna y hace seguimiento)</option><option value="admin">Administrador (todo: usuarios, reportes, borrar)</option></select></div>
+      <div><label>Rol</label><select id="u-rol"><option value="crea_confirma">Crea y confirma (crea, confirma y anula)</option><option value="aprobador">Aprueba (crea, confirma, anula y aprueba)</option><option value="sop_coord">Soporte · Coordinador (acepta, propone cambios o rechaza)</option><option value="sop_ops">Soporte · Operaciones (responde solicitudes, crea personal, asigna y hace seguimiento)</option><option value="admin">Administrador (todo: usuarios, reportes, borrar)</option></select></div>
       <div class="full"><button class="btn">Crear usuario</button><div class="err" id="err"></div></div></form>
     <div class="tw" style="margin-top:12px"><table><thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Creado</th><th>Estado</th><th></th></tr></thead><tbody>
     ${db.usuarios.map(u => `<tr><td>${esc(u.nombre)}</td><td>${esc(u.correo)}</td><td>${u.id === sesionActual().id ? ROLES[u.rol] : `<select data-rol="${u.id}" aria-label="Rol de ${esc(u.correo)}" style="min-width:170px">${Object.entries(ROLES).map(([k, l]) => `<option value="${k}" ${k === u.rol ? 'selected' : ''}>${l}</option>`).join('')}</select>`}</td><td>${fechaHora(u.creado)}<br><span class="muted">por ${esc(u.creadoPor)}</span></td>
