@@ -86,7 +86,7 @@ async function actualizarSolo() {
     if (sesionActual().rol !== rol) return pintarApp();
     pintarContadores();
     if (datosEnPantalla() !== antes) porPintar = true;
-    const soloLectura = ['inicio', 'lista', 'aprob', 'accesos', 'sop', 'camb', 'seg', 'mis'].includes(vista) || (vista === 'ext' && !externas) || (vista === 'conf' && !confId);
+    const soloLectura = ['ordenes', 'inicio', 'lista', 'aprob', 'accesos', 'sop', 'camb', 'seg', 'mis'].includes(vista) || (vista === 'ext' && !externas) || (vista === 'conf' && !confId);
     const enUso = document.querySelector('.modal') || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName);
     if (porPintar && soloLectura && !enUso) {
       const y = window.scrollY, x = $('.tw')?.scrollLeft;
@@ -142,7 +142,7 @@ function pintarApp() {
   const pend = solicitudesVisibles().filter(s => !s.confirmacion && activa(s) && porConfirmar(s)).length;
   const nSop = db.solicitudes.filter(enSoporte).length, nCamb = cambiosMios().length, nAsig = db.solicitudes.filter(faltaAsignar).length, nSeg = alertasSop().length + fotosPendientes().length + listasSop().length;
   const itemsCoord = [['sop', 'Solicitudes de Soporte' + (nSop ? ` (${nSop})` : '')]];
-  const itemsOps = [['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')], ['pers', 'Personal operativo'], ['ext', 'Otros clientes']];
+  const itemsOps = [['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')], ['ordenes', 'Órdenes de servicio'], ['pers', 'Personal operativo'], ['ext', 'Otros clientes']];
   const porAprobar = solicitudesVisibles().filter(s => s.confirmacion && !s.aprobacion && activa(s)).length;
   const items = u.rol === 'sop_coord' ? [...itemsCoord, ...itemsOps, ['lista', 'Solicitudes']] : u.rol === 'sop_ops' ? [...itemsCoord, ...itemsOps] : u.rol === 'sop_campo' ? [['mis', 'Mis servicios']] : [...(puedeCrear() ? [['nueva', 'Nueva solicitud'], ['masiva', 'Carga masiva']] : []),
     ...(puedeConfirmar() ? [['conf', 'Confirmaciones' + (pend ? ` (${pend})` : '')]] : []),
@@ -163,7 +163,7 @@ function pintarApp() {
   document.querySelectorAll('.nav').forEach(b => b.onclick = () => irA(b.dataset.v));
   $('#mi-clave').onclick = ventanaClave;
   $('#salir').onclick = async () => { await cerrarSesion(); boot(); };
-  ({ nueva: vNueva, masiva: vMasiva, conf: vConf, sop: vSop, asig: vAsig, seg: vSeg, pers: vPers, mis: vMis, camb: vCamb, aprob: vAprob, lista: vLista, docsol: vDocSol, usuarios: vUsuarios, accesos: vAccesos, ext: vExt, inicio: vInicio })[vista]();
+  ({ nueva: vNueva, masiva: vMasiva, conf: vConf, sop: vSop, asig: vAsig, seg: vSeg, pers: vPers, mis: vMis, camb: vCamb, aprob: vAprob, lista: vLista, docsol: vDocSol, usuarios: vUsuarios, accesos: vAccesos, ext: vExt, inicio: vInicio, ordenes: vOrdenes })[vista]();
 }
 
 // ---------- Cambiar mi clave ----------
@@ -713,8 +713,7 @@ function vSeg() {
             <ol class="segs">${segs.map(g => `<li><span class="muted">${fechaHora(g.at)} · ${esc(g.usuarioNombre)}</span><br>${esc(g.nota || 'Seguimiento registrado')}</li>`).join('')}</ol>
             <textarea id="sg-${s.id}" data-borr="${s.id}" rows="2" maxlength="300" placeholder="Escribe el seguimiento…">${esc(borradoresSeg[s.id] || '')}</textarea>
             <button class="btn" data-seg="${s.id}" style="margin-top:8px">＋ Agregar seguimiento</button>${cajaAprobarSop(s)}</div></div></div>`; }).join('')
-      || '<div class="card"><p class="muted" style="margin:0">No hay órdenes pendientes por seguir ni aprobar.</p></div>'}
-    ${tablaAprobadasSop()}`;
+      || '<div class="card"><p class="muted" style="margin:0">No hay órdenes pendientes por seguir ni aprobar.</p></div>'}`;
   enlazarImagenes(); enlazarFotos(); enlazarAprobarSop();
   document.querySelectorAll('[data-borr]').forEach(t => t.oninput = () => { borradoresSeg[t.dataset.borr] = t.value; });
   document.querySelectorAll('[data-seg]').forEach(b => b.onclick = async () => {

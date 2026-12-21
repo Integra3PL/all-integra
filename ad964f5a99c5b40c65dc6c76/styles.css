@@ -238,3 +238,4 @@ tr[hidden]{display:none !important}
 @media (max-width:900px){.seg-cuerpo{grid-template-columns:1fr}.seg-der{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:10px}}
 .per a{color:inherit}
 .apr-sop{margin-top:6px;border-top:1px solid var(--line)}.apr-sop .btn{margin-top:12px;margin-bottom:6px}
+.nav[data-v="ordenes"]::before{content:'🗂️'}

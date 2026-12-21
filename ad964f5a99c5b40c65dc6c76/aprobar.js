@@ -19,14 +19,19 @@ function cajaAprobarSop(s) {
 }
 function tablaAprobadasSop() {
   const lista = db.solicitudes.filter(s => s.aprobacionSoporte && activa(s)).sort((a, b) => b.aprobacionSoporte.at - a.aprobacionSoporte.at).slice(0, 60);
-  if (!lista.length) return '';
   const puedeQuitar = ['admin', 'sop_coord'].includes(sesionActual().rol);
-  return `<div class="card" style="margin-top:16px"><h2>Aprobados por Soporte</h2><div class="tw"><table><thead><tr><th>N.º</th><th>Cliente</th><th>Ciudad</th><th>Servicio</th><th>Para cuándo</th><th>Personal</th><th>Seguimientos</th><th>Aprobó</th><th></th></tr></thead><tbody>
+  return `<div class="card"><div class="tw"><table><thead><tr><th>N.º</th><th>Cliente</th><th>Ciudad</th><th>Servicio</th><th>Para cuándo</th><th>Personal</th><th>Seguimientos</th><th>Aprobó</th><th></th></tr></thead><tbody>
     ${lista.map(s => `<tr><td><b>${s.id}</b></td><td>${esc(s.cliente)}</td><td>${esc(s.ciudad)}</td><td>${esc(s.servicio)}</td><td>${esc(s.fechaServicio)} ${esc(s.horaServicio)}</td>
       <td>${(s.personal || []).map(p => `${esc(p.nombre)}${p.selfie ? ` <button class="btn sec" data-selfie="${esc(p.selfie.ruta)}" data-t="${esc(p.nombre)}">foto</button>` : ''}`).join('<br>')}</td>
       <td>${seguimientosDe(s).map(g => `<span class="muted">${fechaHora(g.at)}</span> ${esc(g.nota || 'Seguimiento registrado')}`).join('<br>')}</td>
       <td>${esc(s.aprobacionSoporte.usuarioNombre)}<br><span class="muted">${fechaHora(s.aprobacionSoporte.at)}</span></td>
-      <td>${puedeQuitar && (s.externo || !s.confirmacion) ? `<button class="btn sec" data-quitar="${s.id}">Quitar aprobación</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>`;
+      <td>${puedeQuitar && (s.externo || !s.confirmacion) ? `<button class="btn sec" data-quitar="${s.id}">Quitar aprobación</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">Aún no hay órdenes de servicio aprobadas.</td></tr>'}</tbody></table></div></div>`;
+}
+function vOrdenes() {
+  if (!esOpsSop()) { vista = 'nueva'; return vNueva(); }
+  $('#main').innerHTML = `<h1 style="margin:0 0 4px">Órdenes de servicio</h1>
+    <p class="muted" style="margin:0 0 14px">Servicios ya aprobados por Soporte Operativo, con su personal, fotos y seguimientos.</p>${tablaAprobadasSop()}`;
+  enlazarImagenes(); enlazarAprobarSop();
 }
 async function aprobarSop(id, aprobar) {
   if (!confirm(aprobar ? `¿Aprobar el servicio ${id} por Soporte Operativo?` : `¿Quitar la aprobación de Soporte del servicio ${id}?`)) return;
