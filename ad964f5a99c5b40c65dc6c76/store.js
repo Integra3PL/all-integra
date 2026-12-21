@@ -36,7 +36,7 @@ async function sincronizar() {
   const admin = yo.rol === 'admin', campo = yo.rol === 'sop_campo';
   const [sols, usus, accs, mias] = await Promise.all([
     campo ? [] : todas('solicitudes', 'creado'),
-    admin || yo.rol === 'sop_ops' ? todas('perfiles', 'creado') : [],   // Operaciones ve al personal operativo para asignarlo
+    admin || yo.rol === 'sop_ops' || yo.rol === 'sop_coord' ? todas('perfiles', 'creado') : [],   // Coordinador y Operaciones ven al personal operativo
     admin ? sb.from('accesos').select('*').order('at', { ascending: false }).limit(1000).then(revisar) : [],
     campo ? sb.rpc('mis_ordenes').then(revisar) : []
   ]);
