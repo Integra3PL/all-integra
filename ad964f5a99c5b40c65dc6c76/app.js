@@ -521,15 +521,14 @@ function faseSeg(s, ahora = Date.now()) {
   if (min > -720) return { fase: 'HORA', min, texto: 'Pasó la hora hace ' + faltaTexto(min) };
   return { fase: 'PASADA', min, texto: 'Hace ' + faltaTexto(min) };
 }
-// Alertas pendientes: 2 h antes (desde T−2 h) y a la hora (desde T); se apagan al registrar el seguimiento
+// Seguimientos de una orden (los nuevos y los que se registraron con los dos botones anteriores)
+const seguimientosDe = s => [...Object.values(s.seguimiento || {}), ...(s.seguimientos || [])].sort((a, b) => a.at - b.at);
+const faltaSeguimiento = s => !!s.soporte && !seguimientosDe(s).length;
+const AVISO_SEG = 'Soporte Operativo aún no ha registrado ningún seguimiento: es obligatorio al menos uno antes de cerrar el servicio.';
+// Alerta: desde 2 h antes del servicio, mientras la orden no tenga ningún seguimiento
 function alertasSop(ahora = Date.now()) {
-  const out = [];
-  db.solicitudes.filter(s => aceptadaSop(s) && !s.aprobacion && !cerradaExt(s)).forEach(s => {
-    const f = faseSeg(s, ahora);
-    if (['DOS_HORAS', 'HORA'].includes(f.fase) && !s.seguimiento?.DOS_HORAS) out.push({ s, tipo: 'DOS_HORAS' });
-    if (f.fase === 'HORA' && !s.seguimiento?.HORA) out.push({ s, tipo: 'HORA' });
-  });
-  return out;
+  return db.solicitudes.filter(s => aceptadaSop(s) && !s.confirmacion && faltaSeguimiento(s))
+    .map(s => ({ s, tipo: faseSeg(s, ahora).fase })).filter(a => a.tipo !== 'OK');
 }
 let alertasVistas = new Set();
 function pitido() {
@@ -543,7 +542,7 @@ function vigilarAlertas() {
   alertasVistas = claves;
   pintarContadores();
   if (nuevas.length) {
-    pitido(); toast('⏰ ' + nuevas.map(a => a.s.id + (a.tipo === 'DOS_HORAS' ? ' (faltan 2 h)' : ' (es la hora)')).join(' · '));
+    pitido(); toast('⏰ ' + nuevas.map(a => a.s.id + (a.tipo === 'DOS_HORAS' ? ' (faltan 2 h)' : ' (sin seguimiento)')).join(' · '));
     if (vista === 'seg' && !document.querySelector('.modal') && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName)) pintarApp();
   }
 }
@@ -697,34 +696,36 @@ function vMis() {
 function vSeg() {
   if (!esOpsSop()) { vista = 'nueva'; return vNueva(); }
   const ahora = Date.now(), act = alertasSop(ahora);
-  const lista = db.solicitudes.filter(s => conFotoPendiente(s) || (aceptadaSop(s) && !s.aprobacion && !cerradaExt(s) && faseSeg(s, ahora).fase !== 'PASADA'))
+  // Las órdenes sin seguimiento o con fotos por aprobar no desaparecen aunque ya haya pasado la hora
+  const lista = db.solicitudes.filter(s => conFotoPendiente(s) || (aceptadaSop(s) && !s.aprobacion && !cerradaExt(s) && (faseSeg(s, ahora).fase !== 'PASADA' || (!s.confirmacion && faltaSeguimiento(s)))))
     .sort((a, b) => (fechaServ(a)?.getTime() || 0) - (fechaServ(b)?.getTime() || 0));
-  const col = { OK: 'ok', DOS_HORAS: 'aviso', HORA: 'alerta' }, txt = { OK: 'En tiempo', DOS_HORAS: 'Seguimiento 2 h antes', HORA: 'Hora del servicio' };
-  const hecho = (s, t) => s.seguimiento?.[t] ? `<span class="muted">✅ ${fechaHora(s.seguimiento[t].at)} · ${esc(s.seguimiento[t].usuarioNombre)}${s.seguimiento[t].nota ? ' · ' + esc(s.seguimiento[t].nota) : ''}</span>` : '';
+  const col = { OK: 'ok', DOS_HORAS: 'aviso', HORA: 'alerta', PASADA: 'alerta' }, txt = { OK: 'En tiempo', DOS_HORAS: 'Faltan menos de 2 h', HORA: 'Hora del servicio', PASADA: 'Ya pasó' };
   $('#main').innerHTML = `<h1 style="margin:0 0 4px">Seguimiento de órdenes</h1>
-    <p class="muted" style="margin:0 0 10px">Cada orden aceptada genera dos alertas: <b>2 horas antes</b> del servicio y <b>a la hora</b> del servicio. Se apagan cuando registras el seguimiento.</p>
-    ${act.length ? `<div class="warn" style="margin:0 0 14px"><b>⏰ ${act.length} alerta(s) pendiente(s):</b> ${act.map(a => `${a.s.id} (${a.tipo === 'DOS_HORAS' ? '2 h antes' : 'a la hora'})`).join(' · ')}</div>` : ''}
-    ${lista.map(s => { const f = faseSeg(s, ahora), n = Number(s.numAux), ps = s.personal || [], conSelfie = ps.filter(p => p.selfie).length;
-      const pdos = f.fase !== 'OK' && !s.seguimiento?.DOS_HORAS, phora = f.fase === 'HORA' && !s.seguimiento?.HORA;
-      return `<div class="card seg ${col[f.fase]}" style="margin-bottom:12px"><div class="bar"><div><b style="font-size:16px">${s.id}</b> <span class="pill ${f.fase === 'OK' ? '' : f.fase === 'HORA' ? 'alerta' : 'aviso'}">${txt[f.fase]}</span>
+    <p class="muted" style="margin:0 0 10px">Agrega todos los seguimientos que necesites. <b>Mínimo uno es obligatorio</b> para poder cerrar el servicio; desde 2 horas antes se avisa si falta.</p>
+    ${act.length ? `<div class="warn" style="margin:0 0 14px"><b>⏰ ${act.length} orden(es) sin seguimiento:</b> ${act.map(a => a.s.id).join(' · ')}</div>` : ''}
+    ${lista.map(s => { const f = faseSeg(s, ahora), n = Number(s.numAux), ps = s.personal || [], conSelfie = ps.filter(p => p.selfie).length, segs = seguimientosDe(s);
+      return `<div class="card seg ${col[f.fase]}" style="margin-bottom:12px"><div class="bar"><div><b style="font-size:16px">${s.id}</b> <span class="pill ${f.fase === 'OK' ? '' : f.fase === 'DOS_HORAS' ? 'aviso' : 'alerta'}">${txt[f.fase]}</span>
         <span class="muted"> ${esc(f.texto)}</span></div><div><b>${esc(s.fechaServicio)} ${esc(s.horaServicio)}</b></div></div>
-        ${pasos(s)}<p style="margin:6px 0"><b>${esc(s.servicio)}</b> <span class="muted">${esc(s.cliente)} · ${esc(s.ciudad)} · ${esc(s.lugar || '')}</span></p>
-        <p style="margin:4px 0">Personal: <b>${ps.length} de ${n}</b>${personalCompleto(s) ? '' : ' <span class="pill alerta">Falta asignar</span>'} · Selfies: <b>${conSelfie} de ${n}</b></p>
-        ${ps.length ? `<div class="pers">${ps.map(p => personaSeg(s, p)).join('')}</div>` : ''}
-        <div class="bar" style="justify-content:flex-start;margin-top:8px;gap:10px;flex-wrap:wrap">
-          ${s.seguimiento?.DOS_HORAS ? hecho(s, 'DOS_HORAS') : `<button class="btn ${pdos ? '' : 'sec'}" data-seg="DOS_HORAS" data-id="${s.id}">Registrar seguimiento 2 h antes</button>`}
-          ${s.seguimiento?.HORA ? hecho(s, 'HORA') : `<button class="btn ${phora ? '' : 'sec'}" data-seg="HORA" data-id="${s.id}">Registrar seguimiento a la hora</button>`}</div></div>`; }).join('')
+        <div class="seg-cuerpo"><div class="seg-izq">${pasos(s)}<p style="margin:6px 0"><b>${esc(s.servicio)}</b> <span class="muted">${esc(s.cliente)} · ${esc(s.ciudad)} · ${esc(s.lugar || '')}</span></p>
+          <p style="margin:4px 0">Personal: <b>${ps.length} de ${n}</b>${personalCompleto(s) ? '' : ' <span class="pill alerta">Falta asignar</span>'} · Selfies: <b>${conSelfie} de ${n}</b></p>
+          ${ps.length ? `<div class="pers">${ps.map(p => personaSeg(s, p)).join('')}</div>` : ''}</div>
+          <div class="seg-der"><div class="bar"><b>Seguimientos (${segs.length})</b>${segs.length ? '' : '<span class="pill alerta">Obligatorio al menos uno</span>'}</div>
+            <ol class="segs">${segs.map(g => `<li><span class="muted">${fechaHora(g.at)} · ${esc(g.usuarioNombre)}</span><br>${esc(g.nota || 'Seguimiento registrado')}</li>`).join('')}</ol>
+            <textarea id="sg-${s.id}" data-borr="${s.id}" rows="2" maxlength="300" placeholder="Escribe el seguimiento…">${esc(borradoresSeg[s.id] || '')}</textarea>
+            <button class="btn" data-seg="${s.id}" style="margin-top:8px">＋ Agregar seguimiento</button></div></div></div>`; }).join('')
       || '<div class="card"><p class="muted" style="margin:0">No hay órdenes aceptadas por seguir.</p></div>'}`;
   enlazarImagenes(); enlazarFotos();
+  document.querySelectorAll('[data-borr]').forEach(t => t.oninput = () => { borradoresSeg[t.dataset.borr] = t.value; });
   document.querySelectorAll('[data-seg]').forEach(b => b.onclick = async () => {
-    const nota = prompt('Seguimiento de ' + b.dataset.id + (b.dataset.seg === 'DOS_HORAS' ? ' (2 horas antes)' : ' (a la hora)') + '.\nNota (opcional) — Aceptar para registrar:');
-    if (nota === null) return;
+    const id = b.dataset.seg, nota = $('#sg-' + id).value.trim();
+    if (!nota) return toast('Escribe el seguimiento antes de agregarlo.');
     b.disabled = true;
-    const err = await soporteSeguimiento(b.dataset.id, b.dataset.seg, nota.trim());
+    const err = await soporteAnotar(id, nota);
     if (err) { b.disabled = false; return toast(err); }
-    toast('Seguimiento registrado'); pintarApp();
+    delete borradoresSeg[id]; toast('Seguimiento agregado'); pintarApp();
   });
 }
+const borradoresSeg = {};   // lo escrito sin agregar sobrevive a la actualización automática
 
 // ---------- Auxiliar: enlace personal para la selfie (sin sesión, pensado para el celular) ----------
 async function pintarAuxiliar(token) {
@@ -780,7 +781,7 @@ function vConf() {
 function vConfirmar(id) {
   const s = db.solicitudes.find(x => x.id === id);
   if (!s || s.confirmacion || s.anulacion || !habilitada(s)) { confId = null; return vConf(); }
-  $('#main').innerHTML = `<div class="card" style="max-width:760px"><div class="bar"><button class="btn sec" id="volver">← Volver</button>${puedeAnular() ? '<button class="btn sec danger" id="c-anular">Anular solicitud</button>' : ''}</div>
+  $('#main').innerHTML = `${faltaSeguimiento(s) ? `<div class="warn" style="max-width:760px;margin:0 0 10px">⚠️ ${AVISO_SEG}</div>` : ''}<div class="card" style="max-width:760px"><div class="bar"><button class="btn sec" id="volver">← Volver</button>${puedeAnular() ? '<button class="btn sec danger" id="c-anular">Anular solicitud</button>' : ''}</div>
     <h1 style="margin-top:14px">Confirmar servicio ${s.id}</h1>
     <div class="info" style="margin-top:8px"><b style="font-size:14px">${esc(s.servicio)}</b><br><span class="muted">${esc(s.proveedor)} · ${esc(s.cliente)} · ${esc(s.ciudad)}<br>
       ${esc(s.fechaServicio || '')} ${esc(s.horaServicio || '')} · ${s.tipoRef ? esc(s.tipoRef) + ': ' + esc(placaCompleta(s)) : ''}</span></div>

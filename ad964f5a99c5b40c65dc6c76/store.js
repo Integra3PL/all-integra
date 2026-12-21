@@ -156,6 +156,8 @@ function cargarExternos(lista) {
   return intentar(async () => { await rpcExt('soporte_cargar_externos', { p: lista }); await sincronizar().catch(() => {}); });
 }
 async function cerrarExterno(id, { llegaron, observaciones, archivo }) {
+  const orden = db.solicitudes.find(x => x.id === id);
+  if (orden && faltaSeguimiento(orden)) return AVISO_SEG;
   let p = null;
   if (archivo) {
     p = await prepararSoporte(archivo);
@@ -222,8 +224,12 @@ async function rpcSop(nombre, args) {
 function soporteAsignar(id, personal) {
   return intentar(async () => { await rpcSop('soporte_asignar', { p_id: id, p_personal: personal }); await sincronizar().catch(() => {}); });
 }
-function soporteSeguimiento(id, tipo, nota) {
-  return intentar(async () => { await rpcSop('soporte_seguimiento', { p_id: id, p_tipo: tipo, p_nota: nota || '' }); await sincronizar().catch(() => {}); });
+function soporteAnotar(id, nota) {
+  return intentar(async () => {
+    const r = await sb.rpc('soporte_anotar', { p_id: id, p_nota: nota });
+    if (r.error && /could not find the function/i.test(r.error.message)) return 'Falta ejecutar en Supabase la actualización 14 (seguimientos).';
+    revisar(r); await sincronizar().catch(() => {});
+  });
 }
 async function leerSelfie(ruta) { return revisar(await sb.storage.from(BUCKET_SELFIES).download(ruta)); }
 // El auxiliar no tiene sesión: entra con el enlace personal (token) y solo puede ver su orden y subir su selfie
@@ -263,6 +269,7 @@ async function confirmarSolicitud(id, { llegaron, observaciones, archivo, descue
   if (!['admin', 'crea_confirma', 'aprobador'].includes(u.rol)) return 'Tu usuario no puede confirmar.';
   if (!s || s.confirmacion || s.anulacion) return 'Esta solicitud ya fue confirmada o anulada.';
   if (!habilitada(s)) return 'Soporte Operativo aún no ha aceptado esta solicitud.';
+  if (faltaSeguimiento(s)) return AVISO_SEG;
   if (!Number.isInteger(Number(llegaron)) || Number(llegaron) < 0 || Number(llegaron) > s.numAux) return 'El número de auxiliares que llegaron no puede ser mayor al solicitado.';
   const sinSoporte = descuento?.tipo === 'CANC' && !archivo;   // en cancelación el soporte es opcional
   if (!archivo && !sinSoporte) return 'Falta el soporte.';
