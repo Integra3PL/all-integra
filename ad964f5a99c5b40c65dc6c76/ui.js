@@ -4,7 +4,7 @@
 function pasos(s) {
   if (s.anulacion) return '';
   const sop = !!s.soporte;
-  const lista = sop ? [['Aceptado', habilitada(s)], ['Personal', personalCompleto(s)], ['Foto', personalCompleto(s) && s.personal.every(p => estadoRev(p.selfie) === 'APROBADA')], ['Cerrado', !!s.confirmacion]]
+  const lista = sop ? [['Aceptado', habilitada(s)], ['Personal', personalCompleto(s)], ['Foto', personalCompleto(s) && s.personal.every(p => estadoRev(p.selfie) === 'APROBADA')], ['Soporte', !!s.aprobacionSoporte], ['Cerrado', !!s.confirmacion]]
     : [['Solicitado', true], ['Confirmado', !!s.confirmacion]];
   if (!s.externo) lista.push(['Aprobado', !!s.aprobacion]);
   return barraPasos(lista);
@@ -29,6 +29,7 @@ function vInicio() {
     t('seg', 'Alertas', alertasSop().length, 'Seguimientos pendientes', 'alerta');
     t('seg', 'Sin foto hoy', db.solicitudes.filter(s => aceptadaSop(s) && !s.confirmacion && s.fechaServicio <= hoy && personalCompleto(s) && s.personal.some(p => !p.selfie || estadoRev(p.selfie) === 'RECHAZADA')).length, 'Falta la foto o fue rechazada', 'alerta');
     t('seg', 'Fotos por aprobar', fotosPendientes().length, 'Enviadas por el personal', 'aviso');
+    t('seg', 'Listos para aprobar', listasSop().length, 'Aprobación de Soporte', 'activo');
     t('ext', 'Otros clientes', db.solicitudes.filter(s => s.externo && !s.confirmacion && activa(s)).length, 'Servicios sin cerrar');
   }
   const orden = (a, b) => (a.fechaServicio + a.horaServicio).localeCompare(b.fechaServicio + b.horaServicio);

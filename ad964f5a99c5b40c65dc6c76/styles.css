@@ -237,3 +237,4 @@ tr[hidden]{display:none !important}
 .segs{list-style:none;margin:0;padding:0;max-height:300px;overflow-y:auto}.segs li{padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 @media (max-width:900px){.seg-cuerpo{grid-template-columns:1fr}.seg-der{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:10px}}
 .per a{color:inherit}
+.apr-sop{margin-top:6px;border-top:1px solid var(--line)}.apr-sop .btn{margin-top:12px;margin-bottom:6px}

@@ -72,7 +72,7 @@ function pintarContadores() {
   poner('sop', 'Solicitudes de Soporte', db.solicitudes.filter(enSoporte).length);
   poner('camb', 'Respuestas de Soporte', cambiosMios().length);
   poner('asig', 'Asignar personal', db.solicitudes.filter(faltaAsignar).length);
-  poner('seg', 'Seguimiento', alertasSop().length + fotosPendientes().length);
+  poner('seg', 'Seguimiento', alertasSop().length + fotosPendientes().length + listasSop().length);
   poner('aprob', 'Por aprobar', solicitudesVisibles().filter(s => s.confirmacion && !s.aprobacion && activa(s)).length);
 }
 async function actualizarSolo() {
@@ -140,7 +140,7 @@ function pintarApp() {
   const admin = u.rol === 'admin';
   document.body.classList.toggle('sos', esSop());
   const pend = solicitudesVisibles().filter(s => !s.confirmacion && activa(s) && habilitada(s)).length;
-  const nSop = db.solicitudes.filter(enSoporte).length, nCamb = cambiosMios().length, nAsig = db.solicitudes.filter(faltaAsignar).length, nSeg = alertasSop().length + fotosPendientes().length;
+  const nSop = db.solicitudes.filter(enSoporte).length, nCamb = cambiosMios().length, nAsig = db.solicitudes.filter(faltaAsignar).length, nSeg = alertasSop().length + fotosPendientes().length + listasSop().length;
   const itemsCoord = [['sop', 'Solicitudes de Soporte' + (nSop ? ` (${nSop})` : '')]];
   const itemsOps = [['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')], ['pers', 'Personal operativo'], ['ext', 'Otros clientes']];
   const porAprobar = solicitudesVisibles().filter(s => s.confirmacion && !s.aprobacion && activa(s)).length;
@@ -697,7 +697,7 @@ function vSeg() {
   if (!esOpsSop()) { vista = 'nueva'; return vNueva(); }
   const ahora = Date.now(), act = alertasSop(ahora);
   // Las órdenes sin seguimiento o con fotos por aprobar no desaparecen aunque ya haya pasado la hora
-  const lista = db.solicitudes.filter(s => conFotoPendiente(s) || (aceptadaSop(s) && !s.aprobacion && !cerradaExt(s) && (faseSeg(s, ahora).fase !== 'PASADA' || (!s.confirmacion && faltaSeguimiento(s)))))
+  const lista = db.solicitudes.filter(s => conFotoPendiente(s) || (aceptadaSop(s) && !s.aprobacionSoporte))
     .sort((a, b) => (fechaServ(a)?.getTime() || 0) - (fechaServ(b)?.getTime() || 0));
   const col = { OK: 'ok', DOS_HORAS: 'aviso', HORA: 'alerta', PASADA: 'alerta' }, txt = { OK: 'En tiempo', DOS_HORAS: 'Faltan menos de 2 h', HORA: 'Hora del servicio', PASADA: 'Ya pasó' };
   $('#main').innerHTML = `<h1 style="margin:0 0 4px">Seguimiento de órdenes</h1>
@@ -712,9 +712,10 @@ function vSeg() {
           <div class="seg-der"><div class="bar"><b>Seguimientos (${segs.length})</b>${segs.length ? '' : '<span class="pill alerta">Obligatorio al menos uno</span>'}</div>
             <ol class="segs">${segs.map(g => `<li><span class="muted">${fechaHora(g.at)} · ${esc(g.usuarioNombre)}</span><br>${esc(g.nota || 'Seguimiento registrado')}</li>`).join('')}</ol>
             <textarea id="sg-${s.id}" data-borr="${s.id}" rows="2" maxlength="300" placeholder="Escribe el seguimiento…">${esc(borradoresSeg[s.id] || '')}</textarea>
-            <button class="btn" data-seg="${s.id}" style="margin-top:8px">＋ Agregar seguimiento</button></div></div></div>`; }).join('')
-      || '<div class="card"><p class="muted" style="margin:0">No hay órdenes aceptadas por seguir.</p></div>'}`;
-  enlazarImagenes(); enlazarFotos();
+            <button class="btn" data-seg="${s.id}" style="margin-top:8px">＋ Agregar seguimiento</button>${cajaAprobarSop(s)}</div></div></div>`; }).join('')
+      || '<div class="card"><p class="muted" style="margin:0">No hay órdenes pendientes por seguir ni aprobar.</p></div>'}
+    ${tablaAprobadasSop()}`;
+  enlazarImagenes(); enlazarFotos(); enlazarAprobarSop();
   document.querySelectorAll('[data-borr]').forEach(t => t.oninput = () => { borradoresSeg[t.dataset.borr] = t.value; });
   document.querySelectorAll('[data-seg]').forEach(b => b.onclick = async () => {
     const id = b.dataset.seg, nota = $('#sg-' + id).value.trim();
