@@ -145,6 +145,34 @@ async function crearSolicitudes(lista) {
   await sincronizar().catch(() => {});
 }
 
+// ---------- Otros clientes de Soporte Operativo (no Integra ni Orion) ----------
+const RPC_EXT = 'Falta ejecutar en Supabase la actualización 11 (otros clientes de Soporte).';
+async function rpcExt(nombre, args) {
+  const r = await sb.rpc(nombre, args);
+  if (r.error && /could not find the function/i.test(r.error.message)) throw new Error(RPC_EXT);
+  return revisar(r);
+}
+function cargarExternos(lista) {
+  return intentar(async () => { await rpcExt('soporte_cargar_externos', { p: lista }); await sincronizar().catch(() => {}); });
+}
+async function cerrarExterno(id, { llegaron, observaciones, archivo }) {
+  let p = null;
+  if (archivo) {
+    p = await prepararSoporte(archivo);
+    if (p.blob.size > 5 * 1024 * 1024) return 'El soporte pesa más de 5 MB. Sube un archivo más liviano.';
+  }
+  return intentar(async () => {
+    let soporte = null;
+    if (p) {
+      const ruta = `${id}/${Date.now()}`;
+      revisar(await sb.storage.from(BUCKET).upload(ruta, p.blob, { contentType: p.tipo }));
+      soporte = { nombre: p.nombre, tipo: p.tipo, bytes: p.blob.size, ruta };
+    }
+    await rpcExt('soporte_cerrar', { p_id: id, p_llegaron: Number(llegaron), p_obs: observaciones, p_soporte: soporte });
+    await sincronizar().catch(() => {});
+  });
+}
+
 // ---------- Soportes (fotos/documentos) en almacenamiento privado ----------
 const BUCKET = 'soportes';
 async function leerArchivo(id) {

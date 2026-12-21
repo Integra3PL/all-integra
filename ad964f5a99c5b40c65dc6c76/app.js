@@ -67,12 +67,12 @@ const datosEnPantalla = () => JSON.stringify(vista === 'accesos' ? db.accesos : 
   : vista === 'aprob' ? db.solicitudes.filter(s => s.confirmacion && !s.aprobacion && activa(s)) : db.solicitudes);
 function pintarContadores() {
   const poner = (v, texto, n) => { const b = document.querySelector(`.nav[data-v="${v}"]`); if (b) b.textContent = texto + (n ? ` (${n})` : ''); };
-  poner('conf', 'Confirmaciones', db.solicitudes.filter(s => !s.confirmacion && activa(s) && habilitada(s)).length);
+  poner('conf', 'Confirmaciones', solicitudesVisibles().filter(s => !s.confirmacion && activa(s) && habilitada(s)).length);
   poner('sop', 'Solicitudes de Soporte', db.solicitudes.filter(enSoporte).length);
   poner('camb', 'Respuestas de Soporte', cambiosMios().length);
   poner('asig', 'Asignar personal', db.solicitudes.filter(faltaAsignar).length);
   poner('seg', 'Seguimiento', alertasSop().length);
-  poner('aprob', 'Por aprobar', db.solicitudes.filter(s => s.confirmacion && !s.aprobacion && activa(s)).length);
+  poner('aprob', 'Por aprobar', solicitudesVisibles().filter(s => s.confirmacion && !s.aprobacion && activa(s)).length);
 }
 async function actualizarSolo() {
   if (actualizando || document.hidden || !$('.layout')) return;
@@ -85,7 +85,7 @@ async function actualizarSolo() {
     if (sesionActual().rol !== rol) return pintarApp();
     pintarContadores();
     if (datosEnPantalla() !== antes) porPintar = true;
-    const soloLectura = ['lista', 'aprob', 'accesos', 'sop', 'camb', 'seg', 'mis'].includes(vista) || (vista === 'conf' && !confId);
+    const soloLectura = ['lista', 'aprob', 'accesos', 'sop', 'camb', 'seg', 'mis'].includes(vista) || (vista === 'ext' && !externas) || (vista === 'conf' && !confId);
     const enUso = document.querySelector('.modal') || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName);
     if (porPintar && soloLectura && !enUso) {
       const y = window.scrollY, x = $('.tw')?.scrollLeft;
@@ -141,7 +141,7 @@ function pintarApp() {
   const pend = solicitudesVisibles().filter(s => !s.confirmacion && activa(s) && habilitada(s)).length;
   const nSop = db.solicitudes.filter(enSoporte).length, nCamb = cambiosMios().length, nAsig = db.solicitudes.filter(faltaAsignar).length, nSeg = alertasSop().length;
   const itemsCoord = [['sop', 'Solicitudes de Soporte' + (nSop ? ` (${nSop})` : '')]];
-  const itemsOps = [['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')], ['pers', 'Personal operativo']];
+  const itemsOps = [['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')], ['pers', 'Personal operativo'], ['ext', 'Otros clientes']];
   const porAprobar = solicitudesVisibles().filter(s => s.confirmacion && !s.aprobacion && activa(s)).length;
   const items = u.rol === 'sop_coord' ? [...itemsCoord, ...itemsOps, ['lista', 'Solicitudes']] : u.rol === 'sop_ops' ? [...itemsCoord, ...itemsOps] : u.rol === 'sop_campo' ? [['mis', 'Mis servicios']] : [...(puedeCrear() ? [['nueva', 'Nueva solicitud'], ['masiva', 'Carga masiva']] : []),
     ...(puedeConfirmar() ? [['conf', 'Confirmaciones' + (pend ? ` (${pend})` : '')]] : []),
@@ -161,7 +161,7 @@ function pintarApp() {
   document.querySelectorAll('.nav').forEach(b => b.onclick = () => irA(b.dataset.v));
   $('#mi-clave').onclick = ventanaClave;
   $('#salir').onclick = async () => { await cerrarSesion(); boot(); };
-  ({ nueva: vNueva, masiva: vMasiva, conf: vConf, sop: vSop, asig: vAsig, seg: vSeg, pers: vPers, mis: vMis, camb: vCamb, aprob: vAprob, lista: vLista, docsol: vDocSol, usuarios: vUsuarios, accesos: vAccesos })[vista]();
+  ({ nueva: vNueva, masiva: vMasiva, conf: vConf, sop: vSop, asig: vAsig, seg: vSeg, pers: vPers, mis: vMis, camb: vCamb, aprob: vAprob, lista: vLista, docsol: vDocSol, usuarios: vUsuarios, accesos: vAccesos, ext: vExt })[vista]();
 }
 
 // ---------- Cambiar mi clave ----------
@@ -257,8 +257,7 @@ function vNueva() {
 
 // ---------- Listado / reporte ----------
 function solicitudesVisibles() {
-  const u = sesionActual();
-  return db.solicitudes;
+  return esSop() ? db.solicitudes : db.solicitudes.filter(s => !s.externo);   // los de otros clientes van en «Otros clientes»
 }
 function aplicarFiltro(lista) {
   return lista.filter(s => (!filtro.desde || fechaISO(s.creado) >= filtro.desde) && (!filtro.hasta || fechaISO(s.creado) <= filtro.hasta)
@@ -296,7 +295,7 @@ function vLista() {
   $('#xls').onclick = () => descargarSinValores('Solicitudes', ['N.º', 'Fecha', 'Hora', 'Creada por (correo)', 'Nombre', 'Compañía', 'Ciudad', 'Cliente', 'Proveedor', 'Tipo de servicio', 'N.º auxiliares', 'Fecha del servicio', 'Hora del servicio', 'Tipo', 'Placa / bodega', 'Lugar de actividad', 'N.º manifiesto', 'Observaciones', 'Tarifa unitaria', 'Total pedido', 'Estado', 'Cantidad que llegó', 'Total confirmado', 'Confirmada por', 'Fecha confirmación', 'Observaciones confirmación', 'Soporte', 'Descuento', 'Valor del descuento', 'Motivo anulación', 'Anulada por', 'Fecha anulación', 'Aprobada por', 'Fecha aprobación', 'Observaciones aprobación'],
     lista.map(s => { const d = new Date(s.creado); return [s.id, fechaISO(s.creado), d.toLocaleTimeString('es-CO'), s.usuarioCorreo, s.usuarioNombre, s.compania || '', s.ciudad, s.cliente, s.proveedor, s.servicio, s.numAux, s.fechaServicio, s.horaServicio, s.tipoRef, s.referencia, s.lugar || '', s.manifiesto || '', s.observaciones, s.tarifa, s.tarifa != null && s.numAux ? s.tarifa * s.numAux : null, estadoDe(s), s.confirmacion?.llegaron, s.confirmacion?.totalConfirmado, s.confirmacion?.usuarioCorreo, s.confirmacion ? fechaHora(s.confirmacion.at) : '', s.confirmacion?.observaciones, s.confirmacion?.soporte?.nombre, s.confirmacion?.descuento ? (s.confirmacion.descuento.tipo === 'TARDE' ? `Llegada tarde (10 % a ${s.confirmacion.descuento.cantidad} de ${s.confirmacion.llegaron})` : 'Cancelación') : '', s.confirmacion?.descuento ? s.confirmacion.descuento.base - s.confirmacion.totalConfirmado : null, s.anulacion?.motivo, s.anulacion?.usuarioCorreo, s.anulacion ? fechaHora(s.anulacion.at) : '', s.aprobacion?.usuarioCorreo, s.aprobacion ? fechaHora(s.aprobacion.at) : '', s.aprobacion?.observaciones]; }));
 }
-const estadoCelda = s => s.anulacion ? `<span class="pill off">${s.anulacion.porSoporte ? 'Rechazada' : 'Anulada'}</span>` : s.aprobacion ? '<span class="pill ok">Aprobada</span>' : s.confirmacion ? '<span class="pill">Confirmada</span>'
+const estadoCelda = s => s.anulacion ? `<span class="pill off">${s.anulacion.porSoporte ? 'Rechazada' : 'Anulada'}</span>` : s.aprobacion ? '<span class="pill ok">Aprobada</span>' : s.confirmacion ? `<span class="pill">${s.externo ? 'Cerrada' : 'Confirmada'}</span>`
   : s.soporte?.estado === 'PENDIENTE' ? '<span class="pill pend">En Soporte</span>' : s.soporte?.estado === 'CAMBIOS' ? '<span class="pill pend">Cambios de Soporte</span>' : '<span class="pill pend">Pendiente</span>';
 function celdasConf(s) {
   const c = s.confirmacion;
@@ -415,7 +414,7 @@ const reabrible = s => activa(s) && !s.confirmacion && ['ACEPTADA', 'CAMBIOS'].i
 function vSop() {
   if (!esCoordSop()) { vista = 'nueva'; return vNueva(); }
   const pend = db.solicitudes.filter(enSoporte).slice().reverse();
-  const hist = db.solicitudes.filter(s => s.soporte && !enSoporte(s)).slice(0, 150);
+  const hist = db.solicitudes.filter(s => s.soporte && !s.externo && !enSoporte(s)).slice(0, 150);
   $('#main').innerHTML = `<h1 style="margin:0 0 4px">Solicitudes de Soporte Operativo</h1>
     <p class="muted" style="margin:0 0 14px">Acepta la solicitud, propón un cambio en la cantidad de auxiliares o recházala. Si propones cambios, el solicitante decide si los acepta.</p>
     ${pend.map(s => `<div class="card" style="margin-bottom:14px"><div class="bar"><b style="font-size:16px">${s.id}</b><span class="pill pend">Pendiente de Soporte</span></div>
@@ -502,6 +501,7 @@ function vCamb() {
 // ---------- Soporte: asignar personal, seguimiento y selfies ----------
 const fechaServ = s => s.fechaServicio && s.horaServicio ? new Date(s.fechaServicio + 'T' + s.horaServicio + ':00') : null;
 const aceptadaSop = s => s.soporte && habilitada(s) && activa(s);
+const cerradaExt = s => !!(s.externo && s.confirmacion);
 const faltaAsignar = s => aceptadaSop(s) && !s.confirmacion && !personalCompleto(s);
 const nombreSelfie = (p, s) => `${p.nombre} (${p.cedula})`;
 function faltaTexto(min) {
@@ -520,7 +520,7 @@ function faseSeg(s, ahora = Date.now()) {
 // Alertas pendientes: 2 h antes (desde T−2 h) y a la hora (desde T); se apagan al registrar el seguimiento
 function alertasSop(ahora = Date.now()) {
   const out = [];
-  db.solicitudes.filter(s => aceptadaSop(s) && !s.aprobacion).forEach(s => {
+  db.solicitudes.filter(s => aceptadaSop(s) && !s.aprobacion && !cerradaExt(s)).forEach(s => {
     const f = faseSeg(s, ahora);
     if (['DOS_HORAS', 'HORA'].includes(f.fase) && !s.seguimiento?.DOS_HORAS) out.push({ s, tipo: 'DOS_HORAS' });
     if (f.fase === 'HORA' && !s.seguimiento?.HORA) out.push({ s, tipo: 'HORA' });
@@ -684,7 +684,7 @@ function vMis() {
 function vSeg() {
   if (!esOpsSop()) { vista = 'nueva'; return vNueva(); }
   const ahora = Date.now(), act = alertasSop(ahora);
-  const lista = db.solicitudes.filter(s => aceptadaSop(s) && !s.aprobacion && faseSeg(s, ahora).fase !== 'PASADA')
+  const lista = db.solicitudes.filter(s => aceptadaSop(s) && !s.aprobacion && !cerradaExt(s) && faseSeg(s, ahora).fase !== 'PASADA')
     .sort((a, b) => (fechaServ(a)?.getTime() || 0) - (fechaServ(b)?.getTime() || 0));
   const col = { OK: 'ok', DOS_HORAS: 'aviso', HORA: 'alerta' }, txt = { OK: 'En tiempo', DOS_HORAS: 'Seguimiento 2 h antes', HORA: 'Hora del servicio' };
   const hecho = (s, t) => s.seguimiento?.[t] ? `<span class="muted">✅ ${fechaHora(s.seguimiento[t].at)} · ${esc(s.seguimiento[t].usuarioNombre)}${s.seguimiento[t].nota ? ' · ' + esc(s.seguimiento[t].nota) : ''}</span>` : '';
