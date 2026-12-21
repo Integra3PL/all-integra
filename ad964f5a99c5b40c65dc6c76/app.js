@@ -74,7 +74,7 @@ function pintarContadores() {
   const poner = (v, texto, n) => { const b = document.querySelector(`.nav[data-v="${v}"]`); if (b) b.innerHTML = etiqueta(texto + (n ? ` (${n})` : '')); };
   poner('conf', 'Confirmaciones', solicitudesVisibles().filter(s => !s.confirmacion && activa(s) && porConfirmar(s)).length);
   poner('sop', 'Solicitudes de Soporte', db.solicitudes.filter(enSoporte).length);
-  poner('camb', 'Respuestas de Soporte', cambiosMios().length);
+  poner('camb', 'Respuestas de Soporte', cambiosMios().length + cambiosServicioMios().length);
   poner('asig', 'Asignar personal', db.solicitudes.filter(faltaAsignar).length);
   poner('seg', 'Seguimiento', alertasSop().length + fotosPendientes().length + listasSop().length);
   poner('aprob', 'Por aprobar', solicitudesVisibles().filter(s => s.confirmacion && !s.aprobacion && activa(s)).length);
@@ -144,7 +144,7 @@ function pintarApp() {
   const admin = u.rol === 'admin';
   document.body.classList.toggle('sos', esSop());
   const pend = solicitudesVisibles().filter(s => !s.confirmacion && activa(s) && porConfirmar(s)).length;
-  const nSop = db.solicitudes.filter(enSoporte).length, nCamb = cambiosMios().length, nAsig = db.solicitudes.filter(faltaAsignar).length, nSeg = alertasSop().length + fotosPendientes().length + listasSop().length;
+  const nSop = db.solicitudes.filter(enSoporte).length, nCamb = cambiosMios().length + cambiosServicioMios().length, nAsig = db.solicitudes.filter(faltaAsignar).length, nSeg = alertasSop().length + fotosPendientes().length + listasSop().length;
   const itemsCoord = [['sop', 'Solicitudes de Soporte' + (nSop ? ` (${nSop})` : '')]];
   const itemsOps = [['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')], ['ordenes', 'Órdenes de servicio'], ...(['admin', 'sop_coord'].includes(u.rol) ? [['empresas', 'Tarifas y empresas']] : []), ['pers', 'Personal operativo'], ['ext', 'Otros clientes']];
   const porAprobar = solicitudesVisibles().filter(s => s.confirmacion && !s.aprobacion && activa(s)).length;
@@ -510,6 +510,7 @@ function vCamb() {
   const rech = db.solicitudes.filter(s => s.anulacion?.porSoporte && !s.externo && esMia(s)).slice(0, 100);
   $('#main').innerHTML = `<h1 style="margin:0 0 4px">Respuestas de Soporte Operativo</h1>
     <p class="muted" style="margin:0 0 14px">Soporte propuso cambios a tus solicitudes: acéptalos o recházalos. Si los rechazas, la solicitud vuelve a Soporte, que decide si atiende lo que pediste.</p>
+    ${tarjetasCambioServicio()}
     ${cambios.map(s => `<div class="card" style="margin-bottom:14px"><div class="bar"><b style="font-size:16px">${s.id}</b><span class="pill pend">Cambios de Soporte</span></div>
       ${datosSol(s)}
       ${s.soporte.cotizacion ? `<div class="info"><span class="muted">Tarifa propuesta por auxiliar</span> <b>${cop(s.soporte.cotizacion.tarifa)}</b><br><span class="muted">Total por ${s.soporte.propuesta.numAux} auxiliar(es):</span> <b>${cop(s.soporte.cotizacion.tarifa * s.soporte.propuesta.numAux)}</b> <span class="muted">sin IVA</span><br><span class="muted">${esc(s.soporte.usuarioNombre)} · ${fechaHora(s.soporte.at)}</span><br>${esc(s.soporte.observacion)}</div>` : `<div class="info"><span class="muted">Solicitaste</span> <b>${s.numAux}</b> <span class="muted">auxiliares · Soporte propone</span> <b>${s.soporte.propuesta.numAux}</b>
@@ -517,13 +518,14 @@ function vCamb() {
         ${s.tarifa != null && verValores() ? `<br><span class="muted">Total con el cambio:</span> <b>${cop(s.tarifa * s.soporte.propuesta.numAux)}</b>` : ''}</div>`}
       <div class="bar" style="justify-content:flex-start;margin-top:10px"><button class="btn" data-cb="ACEPTAR" data-id="${s.id}">${s.soporte.cotizacion ? 'Aprobar tarifa' : 'Aceptar cambios'}</button>
         <button class="btn sec danger" data-cb="RECHAZAR" data-id="${s.id}">${s.soporte.cotizacion ? 'No aprobar' : 'Rechazar cambios'}</button></div></div>`).join('')
-      || '<div class="card"><p class="muted" style="margin:0">No tienes cambios de Soporte por responder.</p></div>'}
+      || (cambiosServicioMios().length ? '' : '<div class="card"><p class="muted" style="margin:0">No tienes cambios de Soporte por responder.</p></div>')}
     <div class="card"><h2 style="margin:0 0 4px;font-size:16px">Solicitudes rechazadas</h2>
     <p class="muted" style="margin:0 0 8px">Quedaron cerradas. Si aún necesitas el servicio, crea una solicitud nueva con otro proveedor desde «Nueva solicitud».</p>
     <div class="tw"><table><thead><tr><th>N.º</th><th>Cliente</th><th>Ciudad</th><th>Servicio</th><th>Para cuándo</th><th class="num">Aux.</th><th>Motivo</th></tr></thead><tbody>
     ${rech.map(s => `<tr><td><b>${s.id}</b></td><td>${esc(s.cliente)}</td><td>${esc(s.ciudad)}</td><td>${esc(s.servicio)}</td><td>${esc(s.fechaServicio || '')} ${esc(s.horaServicio || '')}</td><td class="num">${s.soporte?.numAuxOriginal ?? s.numAux}</td>
       <td>${esc(s.anulacion.motivo)}${s.soporte?.observacion && s.soporte.estado !== 'RECHAZADA' ? `<br><span class="muted">Soporte: ${esc(s.soporte.observacion)}</span>` : ''}<br><span class="muted">${fechaHora(s.anulacion.at)}</span></td></tr>`).join('')
       || '<tr><td colspan="7" class="muted">No tienes solicitudes rechazadas.</td></tr>'}</tbody></table></div></div>`;
+  enlazarRespuestaServicio();
   document.querySelectorAll('[data-cb]').forEach(b => b.onclick = async () => {
     const id = b.dataset.id, a = b.dataset.cb;
     if (a === 'RECHAZAR' && !confirm(`¿Rechazar los cambios de Soporte? La solicitud ${id} vuelve a Soporte tal como la pediste, para que la acepte o la rechace.`)) return;
@@ -757,7 +759,7 @@ function vSeg() {
     ${lista.map(s => { const f = faseSeg(s, ahora), n = Number(s.numAux), ps = s.personal || [], conSelfie = ps.filter(p => p.selfie).length, segs = seguimientosDe(s);
       return `<div class="card seg ${col[f.fase]}" style="margin-bottom:12px"><div class="bar"><div><b style="font-size:16px">${s.id}</b> <span class="pill ${f.fase === 'OK' ? '' : f.fase === 'DOS_HORAS' ? 'aviso' : 'alerta'}">${txt[f.fase]}</span>
         <span class="muted"> ${esc(f.texto)}</span></div><div><b>${esc(s.fechaServicio)} ${esc(s.horaServicio)}</b></div></div>
-        <div class="seg-cuerpo"><div class="seg-izq">${pasos(s)}<p style="margin:6px 0"><b>${esc(s.servicio)}</b> <span class="muted">${esc(s.cliente)} · ${esc(s.ciudad)} · ${esc(s.lugar || '')}</span></p>
+        <div class="seg-cuerpo"><div class="seg-izq">${pasos(s)}${cajaCambioServicio(s)}<p style="margin:6px 0"><b>${esc(s.servicio)}</b> <span class="muted">${esc(s.cliente)} · ${esc(s.ciudad)} · ${esc(s.lugar || '')}</span></p>
           <p style="margin:4px 0">Personal: <b>${ps.length} de ${n}</b>${personalCompleto(s) ? '' : ' <span class="pill alerta">Falta asignar</span>'} · Selfies: <b>${conSelfie} de ${n}</b></p>
           ${ps.length ? `<div class="pers">${ps.map(p => personaSeg(s, p)).join('')}</div>` : ''}</div>
           <div class="seg-der"><div class="bar"><b>Seguimientos (${segs.length})</b>${segs.length ? '' : '<span class="pill alerta">Obligatorio al menos uno</span>'}</div>
@@ -765,7 +767,7 @@ function vSeg() {
             <textarea id="sg-${s.id}" data-borr="${s.id}" rows="2" maxlength="300" placeholder="Escribe el seguimiento…">${esc(borradoresSeg[s.id] || '')}</textarea>
             <button class="btn" data-seg="${s.id}" style="margin-top:8px">＋ Agregar seguimiento</button>${cajaAprobarSop(s)}</div></div></div>`; }).join('')
       || '<div class="card"><p class="muted" style="margin:0">No hay órdenes pendientes por seguir ni aprobar.</p></div>'}`;
-  enlazarImagenes(); enlazarFotos(); enlazarAprobarSop();
+  enlazarImagenes(); enlazarFotos(); enlazarAprobarSop(); enlazarCambioServicio();
   document.querySelectorAll('[data-borr]').forEach(t => t.oninput = () => { borradoresSeg[t.dataset.borr] = t.value; });
   document.querySelectorAll('[data-seg]').forEach(b => b.onclick = async () => {
     const id = b.dataset.seg, nota = $('#sg-' + id).value.trim();

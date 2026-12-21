@@ -110,9 +110,17 @@ async function pintarEstadoPublico(seg) {
     <table class="kv"><tr><td>Empresa</td><td>${esc(s.empresa)} · ${esc(s.cliente)}</td></tr><tr><td>Servicio</td><td><b>${esc(s.servicio)}</b></td></tr><tr><td>Ciudad</td><td>${esc(s.ciudad)} · ${esc(s.lugar)}</td></tr>
       <tr><td>Cuándo</td><td>${esc(s.fecha)} ${esc(s.hora)}</td></tr><tr><td>Auxiliares</td><td>${s.numAux}</td></tr></table>
     ${s.anulada ? `<div class="warn">${esc(s.motivo)}</div>` : ''}
+    ${s.cambioServicio && !s.anulada ? `<div class="info">Soporte propone cambiar el servicio:<br>${esc(s.cambioServicio.anterior)} → <b>${esc(s.cambioServicio.servicio)}</b><br>Total con el cambio: <b>${cop(s.cambioServicio.tarifa * s.numAux)}</b> <span class="muted">sin IVA</span><br>${esc(s.cambioServicio.observacion)}</div>
+      <button class="btn full" data-rs="1">Aprobar el cambio</button><button class="btn sec" style="width:100%;margin-top:10px" data-rs="">No aprobar</button>` : ''}
     ${s.estado === 'CAMBIOS' && !s.anulada ? `<div class="info">${s.cotizacion ? `Tarifa por auxiliar: <b>${cop(s.cotizacion)}</b><br>Total por ${s.propuesta}: <b>${cop(s.cotizacion * s.propuesta)}</b> <span class="muted">sin IVA</span>` : `Soporte puede atender con <b>${s.propuesta}</b> auxiliares.`}<br>${esc(s.observacion)}</div>
       <button class="btn full" data-r="ACEPTAR">${s.cotizacion ? 'Aprobar la tarifa' : 'Aceptar el cambio'}</button><button class="btn sec" style="width:100%;margin-top:10px" data-r="RECHAZAR">No aceptar</button>` : ''}
     <button class="btn sec" style="width:100%;margin-top:14px" onclick="location.reload()">Actualizar</button></div>`);
+  document.querySelectorAll('[data-rs]').forEach(b => b.onclick = async () => {
+    if (!b.dataset.rs && !confirm('¿No aprobar el cambio? El servicio sigue como lo pediste.')) return;
+    b.disabled = true;
+    try { await rpcPublico('publico_responder_servicio', { p_seg: seg, p_ok: !!b.dataset.rs }); pintarEstadoPublico(seg); }
+    catch (e) { b.disabled = false; toast(mensajeError(e)); }
+  });
   document.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => {
     if (b.dataset.r === 'RECHAZAR' && !confirm('¿No aceptar el cambio? Soporte decidirá si atiende lo que pediste.')) return;
     b.disabled = true;

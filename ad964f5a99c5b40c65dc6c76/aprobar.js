@@ -5,6 +5,7 @@ function faltaParaAprobar(s) {
   if (!personalCompleto(s)) falta.push('asignar todo el personal');
   if (!(s.personal || []).length || (s.personal || []).some(p => estadoRev(p.selfie) !== 'APROBADA')) falta.push('aprobar las fotos');
   if (faltaSeguimiento(s)) falta.push('registrar un seguimiento');
+  if (s.cambioServicio) falta.push('la respuesta al cambio de servicio');
   return falta;
 }
 const listasSop = () => db.solicitudes.filter(s => aceptadaSop(s) && !s.aprobacionSoporte && !faltaParaAprobar(s).length);
