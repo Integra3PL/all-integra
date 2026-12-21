@@ -73,6 +73,7 @@ function pintarContadores() {
   poner('camb', 'Respuestas de Soporte', cambiosMios().length);
   poner('asig', 'Asignar personal', db.solicitudes.filter(faltaAsignar).length);
   poner('seg', 'Seguimiento', alertasSop().length);
+  poner('fotos', 'Aprobar fotos', fotosPendientes().length);
   poner('aprob', 'Por aprobar', solicitudesVisibles().filter(s => s.confirmacion && !s.aprobacion && activa(s)).length);
 }
 async function actualizarSolo() {
@@ -86,7 +87,7 @@ async function actualizarSolo() {
     if (sesionActual().rol !== rol) return pintarApp();
     pintarContadores();
     if (datosEnPantalla() !== antes) porPintar = true;
-    const soloLectura = ['inicio', 'lista', 'aprob', 'accesos', 'sop', 'camb', 'seg', 'mis'].includes(vista) || (vista === 'ext' && !externas) || (vista === 'conf' && !confId);
+    const soloLectura = ['fotos', 'inicio', 'lista', 'aprob', 'accesos', 'sop', 'camb', 'seg', 'mis'].includes(vista) || (vista === 'ext' && !externas) || (vista === 'conf' && !confId);
     const enUso = document.querySelector('.modal') || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName);
     if (porPintar && soloLectura && !enUso) {
       const y = window.scrollY, x = $('.tw')?.scrollLeft;
@@ -142,7 +143,7 @@ function pintarApp() {
   const pend = solicitudesVisibles().filter(s => !s.confirmacion && activa(s) && habilitada(s)).length;
   const nSop = db.solicitudes.filter(enSoporte).length, nCamb = cambiosMios().length, nAsig = db.solicitudes.filter(faltaAsignar).length, nSeg = alertasSop().length;
   const itemsCoord = [['sop', 'Solicitudes de Soporte' + (nSop ? ` (${nSop})` : '')]];
-  const itemsOps = [['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')], ['pers', 'Personal operativo'], ['ext', 'Otros clientes']];
+  const itemsOps = [['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')], ['fotos', 'Aprobar fotos' + (fotosPendientes().length ? ` (${fotosPendientes().length})` : '')], ['pers', 'Personal operativo'], ['ext', 'Otros clientes']];
   const porAprobar = solicitudesVisibles().filter(s => s.confirmacion && !s.aprobacion && activa(s)).length;
   const items = u.rol === 'sop_coord' ? [...itemsCoord, ...itemsOps, ['lista', 'Solicitudes']] : u.rol === 'sop_ops' ? [...itemsCoord, ...itemsOps] : u.rol === 'sop_campo' ? [['mis', 'Mis servicios']] : [...(puedeCrear() ? [['nueva', 'Nueva solicitud'], ['masiva', 'Carga masiva']] : []),
     ...(puedeConfirmar() ? [['conf', 'Confirmaciones' + (pend ? ` (${pend})` : '')]] : []),
@@ -163,7 +164,7 @@ function pintarApp() {
   document.querySelectorAll('.nav').forEach(b => b.onclick = () => irA(b.dataset.v));
   $('#mi-clave').onclick = ventanaClave;
   $('#salir').onclick = async () => { await cerrarSesion(); boot(); };
-  ({ nueva: vNueva, masiva: vMasiva, conf: vConf, sop: vSop, asig: vAsig, seg: vSeg, pers: vPers, mis: vMis, camb: vCamb, aprob: vAprob, lista: vLista, docsol: vDocSol, usuarios: vUsuarios, accesos: vAccesos, ext: vExt, inicio: vInicio })[vista]();
+  ({ nueva: vNueva, masiva: vMasiva, conf: vConf, sop: vSop, asig: vAsig, seg: vSeg, pers: vPers, mis: vMis, camb: vCamb, aprob: vAprob, lista: vLista, docsol: vDocSol, usuarios: vUsuarios, accesos: vAccesos, ext: vExt, inicio: vInicio, fotos: vFotos })[vista]();
 }
 
 // ---------- Cambiar mi clave ----------
@@ -581,7 +582,7 @@ function vAsig() {
   const faltan = lista.filter(s => !personalCompleto(s)), listos = lista.filter(personalCompleto);
   const gente = personalOperativo().filter(u => u.activo);
   const legado = s => (s.personal || []).some(p => !p.uid);
-  const estadoFoto = p => `<span class="muted">${p.selfie ? '✅ Foto ' + fechaHora(p.selfie.at) : '⏳ Sin foto'}</span>
+  const estadoFoto = p => `<span class="muted">${textoFoto(p)}${p.selfie ? ' · ' + fechaHora(p.selfie.at) : ''}</span>
     ${p.selfie ? `<button class="btn sec" data-selfie="${esc(p.selfie.ruta)}" data-t="${esc(p.nombre)}">Ver foto</button>` : ''}`;
   const tarjeta = s => { const n = Number(s.numAux), ps = s.personal || [];
     const cab = `<div class="bar"><b style="font-size:16px">${s.id}</b><span class="pill ${personalCompleto(s) ? 'ok' : 'pend'}">Personal ${ps.length} de ${n}</span></div>${datosSol(s)}`;
@@ -666,11 +667,11 @@ function vMis() {
   $('#main').innerHTML = `<h1 style="margin:0 0 4px">Mis servicios</h1>
     <p class="muted" style="margin:0 0 14px">Cuando llegues al servicio, toma tu foto y envíala. Si hace falta, puedes enviar otra.</p>
     ${ords.map(o => `<div class="card" style="margin-bottom:14px"><div class="bar"><b style="font-size:16px">${esc(o.id)}</b>
-        <span class="pill ${o.selfieAt ? 'ok' : 'pend'}">${o.selfieAt ? 'Foto enviada' : 'Falta tu foto'}</span></div>
+        <span class="pill ${o.fotoEstado === 'RECHAZADA' ? 'off' : o.selfieAt ? 'ok' : 'pend'}">${o.fotoEstado === 'APROBADA' ? 'Foto aprobada' : o.fotoEstado === 'RECHAZADA' ? 'Foto rechazada' : o.selfieAt ? 'Foto por aprobar' : 'Falta tu foto'}</span></div>
       <table class="kv"><tr><td>Servicio</td><td><b>${esc(o.servicio)}</b></td></tr><tr><td>Cliente</td><td>${esc(o.cliente)} · ${esc(o.ciudad)}</td></tr>
         <tr><td>Cuándo</td><td><b>${esc(o.fecha || '')} ${esc(o.hora || '')}</b></td></tr>${o.lugar ? `<tr><td>Lugar</td><td>${esc(o.lugar)}</td></tr>` : ''}</table>
-      ${barraPasos([['Asignado', true], ['Foto', !!o.selfieAt]])}
-      ${o.selfieAt ? `<div class="info">✅ Tu foto fue enviada (${fechaHora(o.selfieAt)}).</div>` : ''}
+      ${barraPasos([['Asignado', true], ['Foto enviada', !!o.selfieAt && o.fotoEstado !== 'RECHAZADA'], ['Aprobada', o.fotoEstado === 'APROBADA']])}
+      ${o.fotoEstado === 'RECHAZADA' ? `<div class="warn"><b>Tu foto fue rechazada:</b> ${esc(o.fotoMotivo)}<br>Toma una nueva y envíala.</div>` : o.selfieAt ? `<div class="info">✅ Tu foto fue ${o.fotoEstado === 'APROBADA' ? 'aprobada' : 'enviada'} (${fechaHora(o.selfieAt)}).</div>` : ''}
       <input type="file" id="mf-${o.id}" accept="image/*" capture="user" hidden>
       <div id="mp-${o.id}"></div><div class="err" id="me-${o.id}"></div>
       <button class="btn full grande" data-tomar="${o.id}">📷 ${o.selfieAt ? 'Enviar otra foto' : 'Tomar foto'}</button>
@@ -710,7 +711,7 @@ function vSeg() {
         <span class="muted"> ${esc(f.texto)}</span></div><div><b>${esc(s.fechaServicio)} ${esc(s.horaServicio)}</b></div></div>
         ${pasos(s)}<p style="margin:6px 0"><b>${esc(s.servicio)}</b> <span class="muted">${esc(s.cliente)} · ${esc(s.ciudad)} · ${esc(s.lugar || '')}</span></p>
         <p style="margin:4px 0">Personal: <b>${ps.length} de ${n}</b>${personalCompleto(s) ? '' : ' <span class="pill alerta">Falta asignar</span>'} · Selfies: <b>${conSelfie} de ${n}</b></p>
-        ${ps.length ? `<div class="chips">${ps.map(p => `<span class="chip ${p.selfie ? 'si' : 'no'}">${p.selfie ? '✅' : '⏳'} ${esc(p.nombre)}${p.selfie ? ` <button class="btn sec" data-selfie="${esc(p.selfie.ruta)}" data-t="${esc(p.nombre)}">ver</button>` : ` · <a href="tel:${esc(p.celular)}">${esc(p.celular)}</a>`}</span>`).join('')}</div>` : ''}
+        ${ps.length ? `<div class="chips">${ps.map(p => `<span class="chip ${p.selfie ? 'si' : 'no'}">${textoFoto(p).split(' ')[0]} ${esc(p.nombre)}${p.selfie ? ` <button class="btn sec" data-selfie="${esc(p.selfie.ruta)}" data-t="${esc(p.nombre)}">ver</button>` : ` · <a href="tel:${esc(p.celular)}">${esc(p.celular)}</a>`}</span>`).join('')}</div>` : ''}
         <div class="bar" style="justify-content:flex-start;margin-top:8px;gap:10px;flex-wrap:wrap">
           ${s.seguimiento?.DOS_HORAS ? hecho(s, 'DOS_HORAS') : `<button class="btn ${pdos ? '' : 'sec'}" data-seg="DOS_HORAS" data-id="${s.id}">Registrar seguimiento 2 h antes</button>`}
           ${s.seguimiento?.HORA ? hecho(s, 'HORA') : `<button class="btn ${phora ? '' : 'sec'}" data-seg="HORA" data-id="${s.id}">Registrar seguimiento a la hora</button>`}</div></div>`; }).join('')

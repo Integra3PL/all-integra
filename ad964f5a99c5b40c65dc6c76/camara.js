@@ -39,7 +39,7 @@ async function abrirCamara(respaldo, alTomar) {
 // Marca de agua de la selfie: cliente, fecha y hora en que se tomó. Queda dibujada en la imagen que se guarda.
 async function marcarFoto(file, cliente) {
   const bmp = await createImageBitmap(file);
-  const k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
+  const k = Math.min(1, 800 / Math.max(bmp.width, bmp.height));
   const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
   const g = cv.getContext('2d');
   g.drawImage(bmp, 0, 0, cv.width, cv.height);
@@ -49,6 +49,6 @@ async function marcarFoto(file, cliente) {
   g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, cv.height - banda, cv.width, banda);
   g.fillStyle = '#fff'; g.textBaseline = 'middle';
   lineas.forEach((t, i) => { g.font = `700 ${letra}px system-ui, sans-serif`; g.fillText(t, margen, cv.height - banda + margen / 2 + alto * (i + .5), cv.width - margen * 2); });
-  const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .85));
+  const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .7));
   return new File([blob], 'selfie.jpg', { type: 'image/jpeg', lastModified: cuando.getTime() });
 }

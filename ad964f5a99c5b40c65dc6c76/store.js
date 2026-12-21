@@ -65,7 +65,7 @@ function clavePersonal(id, clave) {
 }
 // El personal operativo sube su foto al llegar al servicio (ya tiene sesión)
 async function campoEnviarSelfie(id, archivo) {
-  const p = await prepararSoporte(archivo, 1200);
+  const p = await prepararSoporte(archivo, 800, .65);
   if (p.blob.size > 3 * 1024 * 1024) throw new Error('La foto pesa más de 3 MB. Intenta de nuevo.');
   const ruta = `${id}/${yo.id}-${Date.now()}.jpg`;
   revisar(await sb.storage.from(BUCKET_SELFIES).upload(ruta, p.blob, { contentType: p.tipo }));
@@ -190,14 +190,14 @@ async function marcar(s, campo, valor) {
   await sincronizar().catch(() => {});
 }
 // Las fotos se reducen (máx. 1600 px, JPG) para que no llenen el almacenamiento
-async function prepararSoporte(file, maxLado = 1600) {
+async function prepararSoporte(file, maxLado = 1400, calidad = .7) {
   if (file.type.startsWith('image/')) {
     try {
       const bmp = await createImageBitmap(file);
       const k = Math.min(1, maxLado / Math.max(bmp.width, bmp.height));
       const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
       cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
-      const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .8));
+      const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', calidad));
       return { blob, tipo: 'image/jpeg', nombre: file.name.replace(/\.[^.]+$/, '') + '.jpg' };
     } catch (e) { /* si no se puede reducir, se guarda tal cual */ }
   }
@@ -229,7 +229,7 @@ async function leerSelfie(ruta) { return revisar(await sb.storage.from(BUCKET_SE
 // El auxiliar no tiene sesión: entra con el enlace personal (token) y solo puede ver su orden y subir su selfie
 async function auxiliarInfo(token) { return await rpcSop('auxiliar_info', { p_token: token }); }
 async function auxiliarEnviarSelfie(token, id, archivo) {
-  const p = await prepararSoporte(archivo, 1200);
+  const p = await prepararSoporte(archivo, 800, .65);
   if (p.blob.size > 3 * 1024 * 1024) throw new Error('La foto pesa más de 3 MB. Intenta de nuevo.');
   const ruta = `${id}/${token}-${Date.now()}.jpg`;
   revisar(await sb.storage.from(BUCKET_SELFIES).upload(ruta, p.blob, { contentType: p.tipo }));

@@ -4,7 +4,7 @@
 function pasos(s) {
   if (s.anulacion) return '';
   const sop = !!s.soporte;
-  const lista = sop ? [['Aceptado', habilitada(s)], ['Personal', personalCompleto(s)], ['Foto', personalCompleto(s) && s.personal.every(p => p.selfie)], ['Cerrado', !!s.confirmacion]]
+  const lista = sop ? [['Aceptado', habilitada(s)], ['Personal', personalCompleto(s)], ['Foto', personalCompleto(s) && s.personal.every(p => estadoRev(p.selfie) === 'APROBADA')], ['Cerrado', !!s.confirmacion]]
     : [['Solicitado', true], ['Confirmado', !!s.confirmacion]];
   if (!s.externo) lista.push(['Aprobado', !!s.aprobacion]);
   return barraPasos(lista);
@@ -27,7 +27,8 @@ function vInicio() {
     t('sop', 'Por responder', db.solicitudes.filter(enSoporte).length, 'Solicitudes esperando a Soporte', 'aviso');
     t('asig', 'Sin personal', db.solicitudes.filter(faltaAsignar).length, 'Órdenes por asignar', 'aviso');
     t('seg', 'Alertas', alertasSop().length, 'Seguimientos pendientes', 'alerta');
-    t('seg', 'Sin foto hoy', db.solicitudes.filter(s => aceptadaSop(s) && !s.confirmacion && s.fechaServicio <= hoy && personalCompleto(s) && s.personal.some(p => !p.selfie)).length, 'Personal que no ha enviado la foto', 'alerta');
+    t('seg', 'Sin foto hoy', db.solicitudes.filter(s => aceptadaSop(s) && !s.confirmacion && s.fechaServicio <= hoy && personalCompleto(s) && s.personal.some(p => !p.selfie || estadoRev(p.selfie) === 'RECHAZADA')).length, 'Falta la foto o fue rechazada', 'alerta');
+    t('fotos', 'Fotos por aprobar', fotosPendientes().length, 'Enviadas por el personal', 'aviso');
     t('ext', 'Otros clientes', db.solicitudes.filter(s => s.externo && !s.confirmacion && activa(s)).length, 'Servicios sin cerrar');
   }
   const orden = (a, b) => (a.fechaServicio + a.horaServicio).localeCompare(b.fechaServicio + b.horaServicio);
@@ -50,7 +51,7 @@ const PRINCIPALES = {
   lista: ['N.º', 'Estado', 'Cliente', 'Tipo de servicio', 'Aux.', 'Servicio para', 'Total pedido', 'Confirmación', 'Acciones'],
   ext: ['N.º', 'Estado', 'Empresa', 'Cliente', 'Tipo de servicio', 'Para cuándo', 'Aux.', 'Cierre', 'Acciones']
 };
-const CON_BUSCADOR = ['lista', 'ext', 'sop', 'pers', 'camb', 'usuarios', 'accesos'];
+const CON_BUSCADOR = ['lista', 'ext', 'sop', 'pers', 'fotos', 'camb', 'usuarios', 'accesos'];
 const memoria = {};   // lo escrito, el filtro y las filas abiertas sobreviven a la actualización automática
 
 function mejorarTabla(tabla) {
