@@ -211,6 +211,8 @@ async function prepararSoporte(file, maxLado = 1400, calidad = .7) {
 const habilitada = s => !s.soporte || ['ACEPTADA', 'CAMBIOS_ACEPTADOS'].includes(s.soporte.estado);   // ya puede confirmarse
 const estadoDe = s => s.anulacion ? (s.anulacion.porSoporte ? 'RECHAZADA' : 'ANULADA') : s.aprobacion ? 'APROBADA' : s.confirmacion ? 'CONFIRMADA'
   : s.soporte?.estado === 'PENDIENTE' ? 'EN SOPORTE' : s.soporte?.estado === 'CAMBIOS' ? 'CAMBIOS DE SOPORTE' : 'PENDIENTE';
+// Integra u Orion confirman una solicitud de Soporte solo después de que Soporte aprueba el servicio
+const porConfirmar = s => habilitada(s) && (!s.soporte || !!s.aprobacionSoporte);
 // Personal de la orden, seguimiento y selfies (Soporte Operativo)
 const BUCKET_SELFIES = 'selfies';
 const personalCompleto = s => Array.isArray(s.personal) && s.personal.length === Number(s.numAux);
@@ -269,7 +271,7 @@ async function confirmarSolicitud(id, { llegaron, observaciones, archivo, descue
   if (!['admin', 'crea_confirma', 'aprobador'].includes(u.rol)) return 'Tu usuario no puede confirmar.';
   if (!s || s.confirmacion || s.anulacion) return 'Esta solicitud ya fue confirmada o anulada.';
   if (!habilitada(s)) return 'Soporte Operativo aún no ha aceptado esta solicitud.';
-  if (faltaSeguimiento(s)) return AVISO_SEG;
+  if (!porConfirmar(s)) return 'Soporte Operativo aún no ha aprobado el servicio.';
   if (!Number.isInteger(Number(llegaron)) || Number(llegaron) < 0 || Number(llegaron) > s.numAux) return 'El número de auxiliares que llegaron no puede ser mayor al solicitado.';
   const sinSoporte = descuento?.tipo === 'CANC' && !archivo;   // en cancelación el soporte es opcional
   if (!archivo && !sinSoporte) return 'Falta el soporte.';

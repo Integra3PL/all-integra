@@ -26,7 +26,7 @@ function tablaAprobadasSop() {
       <td>${(s.personal || []).map(p => `${esc(p.nombre)}${p.selfie ? ` <button class="btn sec" data-selfie="${esc(p.selfie.ruta)}" data-t="${esc(p.nombre)}">foto</button>` : ''}`).join('<br>')}</td>
       <td>${seguimientosDe(s).map(g => `<span class="muted">${fechaHora(g.at)}</span> ${esc(g.nota || 'Seguimiento registrado')}`).join('<br>')}</td>
       <td>${esc(s.aprobacionSoporte.usuarioNombre)}<br><span class="muted">${fechaHora(s.aprobacionSoporte.at)}</span></td>
-      <td>${puedeQuitar ? `<button class="btn sec" data-quitar="${s.id}">Quitar aprobación</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>`;
+      <td>${puedeQuitar && (s.externo || !s.confirmacion) ? `<button class="btn sec" data-quitar="${s.id}">Quitar aprobación</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
 async function aprobarSop(id, aprobar) {
   if (!confirm(aprobar ? `¿Aprobar el servicio ${id} por Soporte Operativo?` : `¿Quitar la aprobación de Soporte del servicio ${id}?`)) return;

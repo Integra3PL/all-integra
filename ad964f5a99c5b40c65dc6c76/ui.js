@@ -19,7 +19,7 @@ function vInicio() {
   const tarjetas = [];
   const t = (vistaDestino, titulo, n, nota, tono) => tarjetas.push({ vistaDestino, titulo, n, nota, tono });
   if (puedeConfirmar()) {
-    t('conf', 'Por confirmar', propias.filter(s => !s.confirmacion && activa(s) && habilitada(s)).length, 'Servicios aceptados sin confirmar');
+    t('conf', 'Por confirmar', propias.filter(s => !s.confirmacion && activa(s) && porConfirmar(s)).length, 'Listos para confirmar');
     t('camb', 'Respuestas de Soporte', cambiosMios().length, 'Cambios que esperan tu respuesta', 'aviso');
   }
   if (puedeAprobar()) t('aprob', 'Por aprobar', propias.filter(s => s.confirmacion && !s.aprobacion && activa(s)).length, 'Confirmados sin aprobar');

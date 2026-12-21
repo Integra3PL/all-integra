@@ -68,7 +68,7 @@ const datosEnPantalla = () => JSON.stringify(vista === 'accesos' ? db.accesos : 
 const etiqueta = l => esc(l).replace(/ \((\d+)\)$/, ' <span class="badge">$1</span>');   // «Seguimiento (2)» → contador destacado
 function pintarContadores() {
   const poner = (v, texto, n) => { const b = document.querySelector(`.nav[data-v="${v}"]`); if (b) b.innerHTML = etiqueta(texto + (n ? ` (${n})` : '')); };
-  poner('conf', 'Confirmaciones', solicitudesVisibles().filter(s => !s.confirmacion && activa(s) && habilitada(s)).length);
+  poner('conf', 'Confirmaciones', solicitudesVisibles().filter(s => !s.confirmacion && activa(s) && porConfirmar(s)).length);
   poner('sop', 'Solicitudes de Soporte', db.solicitudes.filter(enSoporte).length);
   poner('camb', 'Respuestas de Soporte', cambiosMios().length);
   poner('asig', 'Asignar personal', db.solicitudes.filter(faltaAsignar).length);
@@ -139,7 +139,7 @@ function pintarApp() {
   const u = sesionActual();
   const admin = u.rol === 'admin';
   document.body.classList.toggle('sos', esSop());
-  const pend = solicitudesVisibles().filter(s => !s.confirmacion && activa(s) && habilitada(s)).length;
+  const pend = solicitudesVisibles().filter(s => !s.confirmacion && activa(s) && porConfirmar(s)).length;
   const nSop = db.solicitudes.filter(enSoporte).length, nCamb = cambiosMios().length, nAsig = db.solicitudes.filter(faltaAsignar).length, nSeg = alertasSop().length + fotosPendientes().length + listasSop().length;
   const itemsCoord = [['sop', 'Solicitudes de Soporte' + (nSop ? ` (${nSop})` : '')]];
   const itemsOps = [['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')], ['pers', 'Personal operativo'], ['ext', 'Otros clientes']];
@@ -304,7 +304,7 @@ const pillEstado = s => s.anulacion ? `<span class="pill off">${s.anulacion.porS
 function celdasConf(s) {
   const c = s.confirmacion;
   if (s.anulacion) return `<td class="num">—</td>${V('<td class="num">—</td>')}<td>${s.anulacion.porSoporte ? 'Rechazada' : 'Anulada'} ${fechaHora(s.anulacion.at)}<br><span class="muted">por ${esc(s.anulacion.usuarioNombre)}</span><br>${esc(s.anulacion.motivo)}</td>`;
-  if (!c) return `<td class="num">—</td>${V('<td class="num">—</td>')}<td>${!habilitada(s) ? `<span class="muted">${s.soporte.estado === 'PENDIENTE' ? 'Esperando a Soporte Operativo' : 'Esperando tu respuesta a Soporte'}</span>` : puedeConfirmar() ? `<button class="btn sec" data-conf="${s.id}">Confirmar</button>` : '<span class="muted">Pendiente</span>'}</td>`;
+  if (!c) return `<td class="num">—</td>${V('<td class="num">—</td>')}<td>${!habilitada(s) ? `<span class="muted">${s.soporte.estado === 'PENDIENTE' ? 'Esperando a Soporte Operativo' : 'Esperando tu respuesta a Soporte'}</span>` : !porConfirmar(s) ? '<span class="muted">Esperando la aprobación de Soporte</span>' : puedeConfirmar() ? `<button class="btn sec" data-conf="${s.id}">Confirmar</button>` : '<span class="muted">Pendiente</span>'}</td>`;
   const dif = c.llegaron !== s.numAux;
   return `<td class="num ${dif ? 'dif' : ''}">${c.llegaron} de ${s.numAux}</td>${V(`<td class="num">${cop(c.totalConfirmado)}${c.descuento ? `<br><span class="muted">${c.descuento.tipo === 'TARDE' ? `Llegada tarde −10 % (a ${c.descuento.cantidad} de ${c.llegaron})` : 'Cancelación'}<br>antes ${cop(c.descuento.base)}</span>` : ''}</td>`)}
     <td>${fechaHora(c.at)}<br><span class="muted">${esc(c.usuarioNombre)}</span>${c.observaciones ? `<br>${esc(c.observaciones)}` : ''}${c.soporte ? `<br><button class="btn sec" data-sop="${s.id}">Ver soporte</button>` : ""}${s.aprobacion ? `<br><b>Aprobada</b> ${fechaHora(s.aprobacion.at)}<br><span class="muted">por ${esc(s.aprobacion.usuarioNombre)}</span>${s.aprobacion.observaciones ? `<br>${esc(s.aprobacion.observaciones)}` : ''}` : ''}</td>`;
@@ -771,7 +771,7 @@ async function pintarAuxiliar(token) {
 function vConf() {
   if (!puedeConfirmar()) { vista = 'nueva'; return vNueva(); }
   if (confId) return vConfirmar(confId);
-  const lista = solicitudesVisibles().filter(s => !s.confirmacion && activa(s) && habilitada(s)).slice().reverse();
+  const lista = solicitudesVisibles().filter(s => !s.confirmacion && activa(s) && porConfirmar(s)).slice().reverse();
   $('#main').innerHTML = `<div class="card"><h1>Confirmaciones pendientes</h1>
     <p class="muted">Cuando el servicio se preste, confirma cuántos auxiliares llegaron y sube el soporte (foto o documento).</p>
     <div class="tw"><table><thead><tr><th>N.º</th><th>Servicio para</th><th>Compañía</th><th>Ciudad</th><th>Cliente</th><th>Proveedor</th><th>Tipo de servicio</th><th class="num">Pedidos</th><th>Placa / bodega</th><th>Lugar de actividad</th><th>N.º manifiesto</th><th></th></tr></thead><tbody>
@@ -781,7 +781,7 @@ function vConf() {
 }
 function vConfirmar(id) {
   const s = db.solicitudes.find(x => x.id === id);
-  if (!s || s.confirmacion || s.anulacion || !habilitada(s)) { confId = null; return vConf(); }
+  if (!s || s.confirmacion || s.anulacion || !porConfirmar(s)) { confId = null; return vConf(); }
   $('#main').innerHTML = `${faltaSeguimiento(s) ? `<div class="warn" style="max-width:760px;margin:0 0 10px">⚠️ ${AVISO_SEG}</div>` : ''}<div class="card" style="max-width:760px"><div class="bar"><button class="btn sec" id="volver">← Volver</button>${puedeAnular() ? '<button class="btn sec danger" id="c-anular">Anular solicitud</button>' : ''}</div>
     <h1 style="margin-top:14px">Confirmar servicio ${s.id}</h1>
     <div class="info" style="margin-top:8px"><b style="font-size:14px">${esc(s.servicio)}</b><br><span class="muted">${esc(s.proveedor)} · ${esc(s.cliente)} · ${esc(s.ciudad)}<br>
