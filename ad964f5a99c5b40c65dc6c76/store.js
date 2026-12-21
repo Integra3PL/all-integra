@@ -145,10 +145,10 @@ function iniciarSesion(entrada, clave) {
 }
 async function cerrarSesion() { await sb.auth.signOut({ scope: 'local' }); yo = null; db = { usuarios: [], solicitudes: [], accesos: [], mias: [] }; }
 
-function datosSolicitud({ compania, ciudad, cliente, proveedor, servicio, numAux, fecha, hora, tipoRef, vehiculo, referencia, lugar, manifiesto, observaciones }) {
+function datosSolicitud({ servicioOtro, compania, ciudad, cliente, proveedor, servicio, numAux, fecha, hora, tipoRef, vehiculo, referencia, lugar, manifiesto, observaciones }) {
   const s = serviciosPara(proveedor, ciudad, compania, cliente).find(x => x.servicio === servicio);
   return {
-    compania, ciudad, cliente, proveedor, servicio,
+    compania, ciudad, cliente, proveedor, servicio: servicio === 'OTRO' ? String(servicioOtro || '').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 160) : servicio,
     numAux: Number(numAux), fechaServicio: fecha, horaServicio: hora, tipoRef, vehiculo: tipoRef === 'PLACA' ? vehiculo || '' : '', referencia, lugar: (lugar || '').trim(), manifiesto: manifiesto || '', observaciones,
     clienteTarifa: s?.clienteTarifa || '',
     tarifa: s ? s.tarifa : null,

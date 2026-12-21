@@ -14,7 +14,7 @@ function toast(msg) {
 let vista = 'nueva';
 let confId = null;
 const COMPANIAS = ['INTEGRA', 'ORION'];
-const formVacio = () => ({ compania: '', ciudad: '', cliente: '', proveedor: '', servicio: '', numAux: '', fecha: '', hora: '', tipoRef: '', vehiculo: '', referencia: '', lugar: '', manifiesto: '', observaciones: '' });
+const formVacio = () => ({ compania: '', ciudad: '', cliente: '', proveedor: '', servicio: '', servicioOtro: '', numAux: '', fecha: '', hora: '', tipoRef: '', vehiculo: '', referencia: '', lugar: '', manifiesto: '', observaciones: '' });
 let form = formVacio();
 let filtro = { desde: '', hasta: '', usuario: '', proveedor: '', cliente: '', ciudad: '', compania: '' };
 
@@ -206,6 +206,7 @@ function vNueva() {
       <div><label>3. Cliente</label><select id="f-cliente">${opts(clientesTodos(), form.cliente, 'Selecciona el cliente…')}</select></div>
       <div><label>4. Proveedor</label><select id="f-prov">${opts(PROVEEDORES, form.proveedor, 'Selecciona el proveedor…')}</select></div>
       <div><label>5. Tipo de servicio</label><select id="f-serv"></select></div>
+      <div class="full" id="box-otro" ${form.servicio === 'OTRO' ? '' : 'hidden'}><label>Describe el servicio *</label><input id="f-otro" maxlength="160" value="${esc(form.servicioOtro)}" placeholder="Escribe el servicio que necesitas"></div>
       <div class="full" id="aviso"></div><div class="full" id="resumen"></div>
       <div><label>6. Número de auxiliares solicitados</label><input id="f-num" type="number" min="1" max="999" step="1" inputmode="numeric" value="${esc(form.numAux)}"></div>
       <div><label>7. Fecha del servicio</label><input id="f-fecha" type="date" value="${esc(form.fecha)}"></div>
@@ -253,10 +254,12 @@ function vNueva() {
       <div><span class="muted">Tarifa unitaria 2026 (sin IVA)</span><br><b>${cop(s.tarifa)}</b></div>
       <div><span class="muted">Total${cantOk ? ` (${cant} × ${cop(s.tarifa)})` : ' (escribe el número de auxiliares)'}</span><br><b>${cantOk ? cop(s.tarifa * cant) : '—'}</b></div></div>` : '';
     leerExtra();
+    $('#box-otro').hidden = form.servicio !== 'OTRO'; form.servicioOtro = $('#f-otro').value.trim();
     const n = Number(form.numAux);
-    $('#guardar').disabled = !(listo && s && Number.isInteger(n) && n >= 1 && form.fecha && form.hora && form.tipoRef && (form.tipoRef !== 'PLACA' || form.vehiculo) && form.referencia && form.lugar);
+    $('#guardar').disabled = !(listo && s && (form.servicio !== 'OTRO' || form.servicioOtro) && Number.isInteger(n) && n >= 1 && form.fecha && form.hora && form.tipoRef && (form.tipoRef !== 'PLACA' || form.vehiculo) && form.referencia && form.lugar);
   };
   ['#f-compania', '#f-ciudad', '#f-cliente', '#f-prov'].forEach(id => $(id).onchange = refrescar);
+  $('#f-otro').oninput = refrescar;
   ['#f-num', '#f-fecha', '#f-hora', '#f-tipo', '#f-veh', '#f-ref', '#f-lugar', '#f-man', '#f-obs'].forEach(id => { $(id).oninput = refrescar; $(id).onchange = refrescar; });
   $('#f-ref').oninput = () => { if (form.tipoRef === 'PLACA') $('#f-ref').value = $('#f-ref').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); refrescar(); };
   $('#f-serv').onchange = () => { form.servicio = $('#f-serv').value; refrescar(); };
@@ -1030,7 +1033,7 @@ function validarFila(f) {
   if (!proveedor) e.push('Proveedor debe ser MK o SOPORTE OPERATIVO');
   let servicio = null;
   if (ciudad && proveedor) {
-    servicio = buscar(serviciosPara(proveedor, ciudad, compania, cliente).map(s => s.servicio), f[3]);
+    servicio = buscar(serviciosPara(proveedor, ciudad, compania, cliente).map(s => s.servicio).filter(n => n !== 'OTRO'), f[3]);
     if (!servicio) e.push(`«${String(f[3]).trim() || 'vacío'}» no existe para ${proveedor} en ${ciudad}`);
   }
   const n = Number(f[4]); if (!(Number.isInteger(n) && n >= 1)) e.push('N° de auxiliares debe ser un entero ≥ 1');

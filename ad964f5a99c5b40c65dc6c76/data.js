@@ -163,7 +163,13 @@ function gruposClientes(prov, compania) {
   const otros = CLIENTES.filter(c => aliasTarifa(compania, c) === c && !propios.some(p => llave(p) === llave(c)));
   return [['Con tarifa en el tarifario', propios], ['Otros clientes (tarifa general)', otros]];
 }
+// «OTRO»: el solicitante describe el servicio; el Gerente le pone la tarifa
 function serviciosPara(prov, ciudad, compania, cliente) {
+  const lista = serviciosBase(prov, ciudad, compania, cliente);
+  if (prov !== 'SOPORTE OPERATIVO' || !ciudad) return lista;
+  return [...lista, { prov, ciudad, servicio: 'OTRO', tarifa: null, porCotizar: true, clienteTarifa: aliasTarifa(compania, cliente || compania) }];
+}
+function serviciosBase(prov, ciudad, compania, cliente) {
   if (!prov || !ciudad) return [];
   if (usaTarifario(prov, compania)) {
     const propios = filasCliente(compania, cliente).filter(t => t.regional === ciudad)

@@ -43,6 +43,7 @@ async function pintarPublico(token, desdeBuscador) {
       ${campo('Correo *', 'p-correo', 'type="email" maxlength="120" autocomplete="email"')}${tarCli.length > 1 ? `<div><label>Cliente *</label><select id="p-ctar">${opts(tarCli, '', 'Selecciona el cliente…')}</select></div>` : campo('Cliente o sede <span class="muted">(opcional)</span>', 'p-cliente', 'maxlength="120"')}
       <div><label>Ciudad *</label><select id="p-ciudad">${opts(ciudades, '', 'Selecciona la ciudad…')}</select></div>
       <div><label>Tipo de servicio *</label><select id="p-servicio" disabled></select></div>
+      <div class="full" id="p-otro-box" hidden><label>Describe el servicio *</label><input id="p-otro" maxlength="160" placeholder="Escribe el servicio que necesitas"></div>
       <div class="full" id="p-valor"></div>
       ${campo('N.º de auxiliares *', 'p-num', 'type="number" min="1" max="99" inputmode="numeric"')}${campo('Fecha del servicio *', 'p-fecha', `type="date" min="${hoy}"`)}
       ${campo('Hora *', 'p-hora', 'type="time"')}
@@ -60,13 +61,15 @@ async function pintarPublico(token, desdeBuscador) {
   const delCliente = s => !s.cliente || tarCli.length <= 1 || s.cliente === v('p-ctar');
   const elegido = () => emp.servicios.find(s => delCliente(s) && s.ciudad === v('p-ciudad') && s.servicio === v('p-servicio'));
   const valor = () => {
-    const s = elegido(), n = Number(v('p-num'));
+    const s = v('p-servicio') === 'OTRO' ? { porCotizar: true } : elegido(), n = Number(v('p-num'));
+    $('#p-otro-box').hidden = v('p-servicio') !== 'OTRO';
     $('#p-valor').innerHTML = s?.porCotizar ? '<div class="info">Este servicio se cotiza: Soporte te enviará la tarifa a tu enlace de seguimiento para que la apruebes.</div>' : s && s.tarifa != null ? `<div class="info">Tarifa por auxiliar: <b>${cop(s.tarifa)}</b>${n >= 1 ? ` · Total (${n}): <b>${cop(s.tarifa * n)}</b>` : ''} <span class="muted">sin IVA</span></div>` : '';
   };
   $('#p-ciudad').onchange = () => {
     const lista = [...new Set(emp.servicios.filter(s => delCliente(s) && s.ciudad === v('p-ciudad')).map(s => s.servicio))];
+    if (v('p-ciudad')) lista.push('OTRO');
     $('#p-servicio').disabled = !lista.length;
-    $('#p-servicio').innerHTML = opts(lista, lista.length === 1 ? lista[0] : '', 'Selecciona el servicio…');
+    $('#p-servicio').innerHTML = opts(lista, '', 'Selecciona el servicio…');
     valor();
   };
   if ($('#p-ctar')) $('#p-ctar').onchange = () => $('#p-ciudad').onchange();
@@ -75,10 +78,10 @@ async function pintarPublico(token, desdeBuscador) {
   $('#f-pub').onsubmit = async e => {
     e.preventDefault();
     if ($('#p-web').value) return;   // campo invisible: solo lo llenan programas automáticos
-    const d = { contacto: v('p-contacto'), celular: v('p-celular'), correo: v('p-correo'), cliente: tarCli.length > 1 ? v('p-ctar') : v('p-cliente'), clienteTarifa: tarCli.length > 1 ? v('p-ctar') : '', ciudad: v('p-ciudad'), servicio: v('p-servicio'),
+    const d = { contacto: v('p-contacto'), celular: v('p-celular'), correo: v('p-correo'), cliente: tarCli.length > 1 ? v('p-ctar') : v('p-cliente'), clienteTarifa: tarCli.length > 1 ? v('p-ctar') : '', ciudad: v('p-ciudad'), servicio: v('p-servicio'), otro: v('p-servicio') === 'OTRO' ? v('p-otro') : '',
       numAux: v('p-num'), fecha: v('p-fecha'), hora: v('p-hora'), tipoRef: v('p-tipo'), vehiculo: v('p-tipo') === 'PLACA' ? v('p-veh') : '',
       referencia: v('p-tipo') === 'PLACA' ? v('p-ref').toUpperCase().replace(/[^A-Z0-9]/g, '') : v('p-ref'), lugar: v('p-lugar'), manifiesto: v('p-man'), observaciones: v('p-obs') };
-    const falta = ['contacto', 'celular', 'correo', 'ciudad', 'servicio', 'numAux', 'fecha', 'hora', 'tipoRef', 'referencia', 'lugar'].some(k => !d[k]) || (d.tipoRef === 'PLACA' && !d.vehiculo) || (tarCli.length > 1 && !d.cliente);
+    const falta = ['contacto', 'celular', 'correo', 'ciudad', 'servicio', 'numAux', 'fecha', 'hora', 'tipoRef', 'referencia', 'lugar'].some(k => !d[k]) || (d.tipoRef === 'PLACA' && !d.vehiculo) || (tarCli.length > 1 && !d.cliente) || (d.servicio === 'OTRO' && !d.otro);
     if (falta) return $('#p-err').textContent = 'Completa todos los campos marcados con *.';
     const boton = $('#f-pub button'); boton.disabled = true; $('#p-err').textContent = '';
     try {
