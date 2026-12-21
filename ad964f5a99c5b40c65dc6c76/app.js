@@ -30,7 +30,7 @@ const esOpsSop = () => ['admin', 'sop_ops', 'sop_coord'].includes(sesionActual()
 const esSop = () => /^sop_/.test(sesionActual().rol);
 const enSoporte = s => s.soporte?.estado === 'PENDIENTE' && activa(s);
 const esMia = s => sesionActual().rol === 'admin' || s.usuarioCorreo === sesionActual().correo;
-const cambiosMios = () => db.solicitudes.filter(s => s.soporte?.estado === 'CAMBIOS' && activa(s) && esMia(s));
+const cambiosMios = () => db.solicitudes.filter(s => s.soporte?.estado === 'CAMBIOS' && !s.externo && activa(s) && esMia(s));
 const esAdmin = () => sesionActual().rol === 'admin';
 const puedeBorrar = s => esAdmin() || (sesionActual().rol === 'sop_coord' && s.proveedor === 'SOPORTE OPERATIVO');
 // Tarifas, totales y descuentos solo los ven quien aprueba y el administrador
@@ -41,6 +41,9 @@ const activa = s => !s.anulacion;
 async function boot() {
   const aux = new URLSearchParams(location.search).get('a');
   if (aux) return pintarAuxiliar(aux);
+  const q = new URLSearchParams(location.search);
+  if (q.get('e')) return pintarPublico(q.get('e'));
+  if (q.get('s')) return pintarEstadoPublico(q.get('s'));
   try {
     await sincronizar();
     if (sesionActual()) { vista = primeraVista(); return pintarApp(); }
@@ -142,7 +145,7 @@ function pintarApp() {
   const pend = solicitudesVisibles().filter(s => !s.confirmacion && activa(s) && porConfirmar(s)).length;
   const nSop = db.solicitudes.filter(enSoporte).length, nCamb = cambiosMios().length, nAsig = db.solicitudes.filter(faltaAsignar).length, nSeg = alertasSop().length + fotosPendientes().length + listasSop().length;
   const itemsCoord = [['sop', 'Solicitudes de Soporte' + (nSop ? ` (${nSop})` : '')]];
-  const itemsOps = [['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')], ['ordenes', 'Órdenes de servicio'], ['pers', 'Personal operativo'], ['ext', 'Otros clientes']];
+  const itemsOps = [['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')], ['ordenes', 'Órdenes de servicio'], ...(['admin', 'sop_coord'].includes(u.rol) ? [['empresas', 'Empresas y tarifas']] : []), ['pers', 'Personal operativo'], ['ext', 'Otros clientes']];
   const porAprobar = solicitudesVisibles().filter(s => s.confirmacion && !s.aprobacion && activa(s)).length;
   const items = u.rol === 'sop_coord' ? [...itemsCoord, ...itemsOps, ['lista', 'Solicitudes']] : u.rol === 'sop_ops' ? [...itemsCoord, ...itemsOps] : u.rol === 'sop_campo' ? [['mis', 'Mis servicios']] : [...(puedeCrear() ? [['nueva', 'Nueva solicitud'], ['masiva', 'Carga masiva']] : []),
     ...(puedeConfirmar() ? [['conf', 'Confirmaciones' + (pend ? ` (${pend})` : '')]] : []),
@@ -163,7 +166,7 @@ function pintarApp() {
   document.querySelectorAll('.nav').forEach(b => b.onclick = () => irA(b.dataset.v));
   $('#mi-clave').onclick = ventanaClave;
   $('#salir').onclick = async () => { await cerrarSesion(); boot(); };
-  ({ nueva: vNueva, masiva: vMasiva, conf: vConf, sop: vSop, asig: vAsig, seg: vSeg, pers: vPers, mis: vMis, camb: vCamb, aprob: vAprob, lista: vLista, docsol: vDocSol, usuarios: vUsuarios, accesos: vAccesos, ext: vExt, inicio: vInicio, ordenes: vOrdenes })[vista]();
+  ({ nueva: vNueva, masiva: vMasiva, conf: vConf, sop: vSop, asig: vAsig, seg: vSeg, pers: vPers, mis: vMis, camb: vCamb, aprob: vAprob, lista: vLista, docsol: vDocSol, usuarios: vUsuarios, accesos: vAccesos, ext: vExt, inicio: vInicio, ordenes: vOrdenes, empresas: vEmpresas })[vista]();
 }
 
 // ---------- Cambiar mi clave ----------
@@ -407,6 +410,7 @@ function vAprob() {
 // Si propone cambios, el solicitante los acepta o los rechaza. Solo aceptada sigue el flujo normal (confirmar → aprobar).
 const TEXTO_SOP = { PENDIENTE: 'Pendiente de Soporte', CAMBIOS: 'Cambios propuestos, esperando al solicitante', ACEPTADA: 'Aceptada por Soporte', CAMBIOS_ACEPTADOS: 'Cambios aceptados por el solicitante', RECHAZADA: 'Rechazada por Soporte', CAMBIOS_RECHAZADOS: 'Cambios rechazados por el solicitante' };
 const datosSol = s => `${pasos(s)}<table class="kv"><tr><td>Solicitó</td><td>${esc(s.usuarioNombre)} <span class="muted">${esc(s.usuarioCorreo)} · ${fechaHora(s.creado)}</span></td></tr>
+  ${s.contacto ? `<tr><td>Contacto</td><td>${esc(s.compania)} · ${esc(s.contacto.nombre)} · <a href="tel:${esc(s.contacto.celular)}">${esc(s.contacto.celular)}</a></td></tr>` : ''}
   <tr><td>Servicio</td><td><b>${esc(s.servicio)}</b> <span class="muted">${s.compania ? esc(s.compania) + ' · ' : ''}${esc(s.cliente)} · ${esc(s.ciudad)}</span></td></tr>
   <tr><td>Para cuándo</td><td>${esc(s.fechaServicio || '')} ${esc(s.horaServicio || '')}</td></tr>
   <tr><td>${esc(s.tipoRef || 'Placa / bodega')}</td><td>${esc(placaCompleta(s) || '—')}</td></tr>
@@ -418,7 +422,7 @@ const reabrible = s => activa(s) && !s.confirmacion && ['ACEPTADA', 'CAMBIOS'].i
 function vSop() {
   if (!esCoordSop()) { vista = 'nueva'; return vNueva(); }
   const pend = db.solicitudes.filter(enSoporte).slice().reverse();
-  const hist = db.solicitudes.filter(s => s.soporte && !s.externo && !enSoporte(s)).slice(0, 150);
+  const hist = db.solicitudes.filter(s => s.soporte && (!s.externo || s.publico) && !enSoporte(s)).slice(0, 150);
   $('#main').innerHTML = `<h1 style="margin:0 0 4px">Solicitudes de Soporte Operativo</h1>
     <p class="muted" style="margin:0 0 14px">Acepta la solicitud, propón un cambio en la cantidad de auxiliares o recházala. Si propones cambios, el solicitante decide si los acepta.</p>
     ${pend.map(s => `<div class="card" style="margin-bottom:14px"><div class="bar"><b style="font-size:16px">${s.id}</b><span class="pill pend">Pendiente de Soporte</span></div>
@@ -474,7 +478,7 @@ function vSop() {
 function vCamb() {
   if (!puedeCrear()) { vista = 'nueva'; return vNueva(); }
   const cambios = cambiosMios().slice().reverse();
-  const rech = db.solicitudes.filter(s => s.anulacion?.porSoporte && esMia(s)).slice(0, 100);
+  const rech = db.solicitudes.filter(s => s.anulacion?.porSoporte && !s.externo && esMia(s)).slice(0, 100);
   $('#main').innerHTML = `<h1 style="margin:0 0 4px">Respuestas de Soporte Operativo</h1>
     <p class="muted" style="margin:0 0 14px">Soporte propuso cambios a tus solicitudes: acéptalos o recházalos. Si los rechazas, la solicitud vuelve a Soporte, que decide si atiende lo que pediste.</p>
     ${cambios.map(s => `<div class="card" style="margin-bottom:14px"><div class="bar"><b style="font-size:16px">${s.id}</b><span class="pill pend">Cambios de Soporte</span></div>

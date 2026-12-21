@@ -37,6 +37,7 @@ function validarExterna(f) {
 }
 
 const estadoExt = s => s.anulacion ? '<span class="pill off">Anulada</span>' : s.confirmacion ? '<span class="pill ok">Cerrada</span>'
+  : !habilitada(s) ? `<span class="pill pend">${s.soporte.estado === 'CAMBIOS' ? 'Cambios propuestos' : 'En Soporte'}</span>`
   : `<span class="pill pend">${personalCompleto(s) ? 'Con personal' : 'Falta personal'}</span>`;
 
 function vExt() {
@@ -53,7 +54,7 @@ function vExt() {
     <div class="tw"><table><thead><tr><th>N.º</th><th>Estado</th><th>Empresa</th><th>Ciudad</th><th>Cliente</th><th>Tipo de servicio</th><th>Para cuándo</th><th class="num">Aux.</th><th>Placa / bodega</th><th>Lugar</th><th>Cierre</th><th>Acciones</th></tr></thead><tbody>
     ${lista.map(s => { const c = s.confirmacion; return `<tr class="${s.anulacion ? 'anul' : ''}"><td><b>${s.id}</b></td><td>${estadoExt(s)}</td><td>${esc(s.compania)}</td><td>${esc(s.ciudad)}</td><td>${esc(s.cliente)}</td><td>${esc(s.servicio)}</td><td>${esc(s.fechaServicio)} ${esc(s.horaServicio)}</td><td class="num">${s.numAux}</td><td>${esc(s.tipoRef)}: ${esc(s.referencia)}</td><td>${esc(s.lugar)}</td>
       <td>${s.anulacion ? esc(s.anulacion.motivo) : c ? `Llegaron <b>${c.llegaron}</b> de ${s.numAux}<br><span class="muted">${fechaHora(c.at)} · ${esc(c.usuarioNombre)}</span>${c.observaciones ? `<br>${esc(c.observaciones)}` : ''}${c.soporte ? `<br><button class="btn sec" data-sop="${s.id}">Ver soporte</button>` : ''}` : '—'}</td>
-      <td>${!c && !s.anulacion ? `<button class="btn" data-cerrar="${s.id}">Cerrar</button> ` : ''}${puedeAnularExt && !s.anulacion ? `<button class="btn sec" data-anular="${s.id}">Anular</button> ` : ''}${puedeBorrar(s) ? `<button class="btn sec danger" data-borrar="${s.id}">Borrar</button>` : ''}</td></tr>`; }).join('')
+      <td>${!c && !s.anulacion && habilitada(s) ? `<button class="btn" data-cerrar="${s.id}">Cerrar</button> ` : ''}${puedeAnularExt && !s.anulacion ? `<button class="btn sec" data-anular="${s.id}">Anular</button> ` : ''}${puedeBorrar(s) ? `<button class="btn sec danger" data-borrar="${s.id}">Borrar</button>` : ''}</td></tr>`; }).join('')
       || '<tr><td colspan="12" class="muted">Aún no hay servicios de otros clientes.</td></tr>'}</tbody></table></div></div>`;
   $('#e-plantilla').onclick = plantillaExternos;
   $('#e-file').onchange = async ev => {

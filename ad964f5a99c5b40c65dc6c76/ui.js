@@ -52,7 +52,7 @@ const PRINCIPALES = {
   lista: ['N.º', 'Estado', 'Cliente', 'Tipo de servicio', 'Aux.', 'Servicio para', 'Total pedido', 'Confirmación', 'Acciones'],
   ext: ['N.º', 'Estado', 'Empresa', 'Cliente', 'Tipo de servicio', 'Para cuándo', 'Aux.', 'Cierre', 'Acciones']
 };
-const CON_BUSCADOR = ['lista', 'ext', 'sop', 'pers', 'ordenes', 'camb', 'usuarios', 'accesos'];
+const CON_BUSCADOR = ['lista', 'ext', 'sop', 'pers', 'ordenes', 'empresas', 'camb', 'usuarios', 'accesos'];
 const memoria = {};   // lo escrito, el filtro y las filas abiertas sobreviven a la actualización automática
 
 function mejorarTabla(tabla) {
