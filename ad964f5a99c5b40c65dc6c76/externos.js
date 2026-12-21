@@ -183,7 +183,7 @@ function pintarPersonal(aviso) {
   $('#p-ok').onclick = async () => {
     $('#p-ok').disabled = true;
     const n = nuevoPersonal.length, err = await cargarPersonal(nuevoPersonal.map(x => x.v));
-    if (err) { $('#p-ok').disabled = false; return toast(err); }
+    if (err) { $('#p-ok').disabled = false; $('#p-res').insertAdjacentHTML('beforeend', `<div class="warn">No se creó nadie. ${esc(err)}</div>`); return toast(err); }
     nuevoPersonal = null; toast(n + ' persona(s) creadas.'); pintarApp();
   };
 }

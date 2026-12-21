@@ -36,7 +36,7 @@ async function sincronizar() {
   const admin = yo.rol === 'admin', campo = yo.rol === 'sop_campo';
   const [sols, usus, accs, mias] = await Promise.all([
     campo ? [] : todas('solicitudes', 'creado'),
-    admin || yo.rol === 'sop_ops' || yo.rol === 'sop_coord' ? todas('perfiles', 'creado') : [],   // Coordinador y Operaciones ven al personal operativo
+    admin || yo.rol === 'sop_ops' || yo.rol === 'sop_coord' ? todas('perfiles', 'creado') : [],   // Gerente y Operaciones ven al personal operativo
     admin ? sb.from('accesos').select('*').order('at', { ascending: false }).limit(1000).then(revisar) : [],
     campo ? sb.rpc('mis_ordenes').then(revisar) : []
   ]);
@@ -297,7 +297,7 @@ async function confirmarSolicitud(id, { llegaron, observaciones, archivo, descue
 // Anular: «crea y confirma» o administrador; no si ya fue aprobada. No se puede deshacer.
 function anularSolicitud(id, motivo) {
   const u = sesionActual();
-  if (!['admin', 'crea_confirma', 'aprobador', 'sop_coord'].includes(u.rol)) return 'Solo quien confirma, el Coordinador de Soporte o el administrador puede anular solicitudes.';
+  if (!['admin', 'crea_confirma', 'aprobador', 'sop_coord'].includes(u.rol)) return 'Solo quien confirma, el Gerente de Soporte o el administrador puede anular solicitudes.';
   const s = db.solicitudes.find(x => x.id === id);
   if (!s) return 'No se encontró la solicitud.';
   if (s.anulacion) return 'La solicitud ya está anulada.';
@@ -308,7 +308,7 @@ function anularSolicitud(id, motivo) {
 // Borrar: solo el administrador, cualquier solicitud (también elimina su soporte)
 async function borrarSolicitud(id) {
   const sol = db.solicitudes.find(x => x.id === id);
-  if (!(sesionActual().rol === 'admin' || (sesionActual().rol === 'sop_coord' && sol?.proveedor === 'SOPORTE OPERATIVO'))) return 'Solo el administrador (o el Coordinador de Soporte, en solicitudes de Soporte) puede borrar registros.';
+  if (!(sesionActual().rol === 'admin' || (sesionActual().rol === 'sop_coord' && sol?.proveedor === 'SOPORTE OPERATIVO'))) return 'Solo el administrador (o el Gerente de Soporte, en solicitudes de Soporte) puede borrar registros.';
   const ruta = sol?.confirmacion?.soporte?.ruta, selfies = (sol?.personal || []).map(p => p.selfie?.ruta).filter(Boolean);
   return intentar(async () => {
     const d = revisar(await sb.from('solicitudes').delete().eq('id', id).select('id'));
