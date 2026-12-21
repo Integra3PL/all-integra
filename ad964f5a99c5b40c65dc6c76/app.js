@@ -898,20 +898,24 @@ const notaConf = s => {
   if (d?.tipo === 'TARDE') p.push(`Llegada tarde: 10 % de descuento a ${d.cantidad}`);
   return p.join(' · ');
 };
-function abrirDocSol(lista) {
-  const t = ds.tarifas && verValores();
+// f: cliente y fechas elegidos · sop: documento de Soporte Operativo (logo y colores SOS, aprobación de Soporte)
+function abrirDocSol(lista, f = ds, sop = false) {
+  const t = f.tarifas && verValores();
   const fmt = f => f ? f.split('-').reverse().join('/') : '';
-  const periodo = ds.desde || ds.hasta ? `${fmt(ds.desde) || '…'} al ${fmt(ds.hasta) || '…'}` : `${fmt(lista[0].fechaServicio)} al ${fmt(lista[lista.length - 1].fechaServicio)}`;
+  const periodo = f.desde || f.hasta ? `${fmt(f.desde) || '…'} al ${fmt(f.hasta) || '…'}` : `${fmt(lista[0].fechaServicio)} al ${fmt(lista[lista.length - 1].fechaServicio)}`;
   const vigentes = lista.filter(activa), hayAnul = lista.some(s => s.anulacion);
   const totalAux = vigentes.reduce((x, s) => x + s.numAux, 0);
   const totalVal = vigentes.reduce((x, s) => x + valorSol(s), 0);
   // El documento muestra quién aprobó (no quién lo genera). Si todo tiene la misma aprobación va en el encabezado; si no, en cada servicio.
-  const sello = s => s.aprobacion ? `${s.aprobacion.usuarioNombre} el ${fechaHora(s.aprobacion.at)}` : '';
-  const unica = vigentes.length && vigentes.every(s => s.aprobacion && sello(s) === sello(vigentes[0])) ? vigentes[0].aprobacion : null;
+  const apr = s => sop ? s.aprobacionSoporte : s.aprobacion;
+  const sello = s => apr(s) ? `${apr(s).usuarioNombre} el ${fechaHora(apr(s).at)}` : '';
+  const unica = vigentes.length && vigentes.every(s => apr(s) && sello(s) === sello(vigentes[0])) ? apr(vigentes[0]) : null;
   const encAprob = unica ? `<div><b>Aprobado por:</b> ${esc(unica.usuarioNombre)}</div><div></div><div><b>Fecha y hora de aprobación:</b> ${esc(fechaHora(unica.at))}</div>`
-    : `<div><b>Aprobado por:</b> ${vigentes.some(s => s.aprobacion) ? 'ver en cada servicio' : vigentes.length ? 'pendiente de aprobación' : '—'}</div>`;
-  const notaAprob = s => unica || s.anulacion ? '' : `<br><span class="apb">${s.aprobacion ? 'Aprobado por ' + esc(sello(s)) : 'Pendiente de aprobación'}</span>`;
-  const logo = new URL('logo-integra.png', location.href).href;
+    : `<div><b>Aprobado por:</b> ${vigentes.some(apr) ? 'ver en cada servicio' : vigentes.length ? 'pendiente de aprobación' : '—'}</div>`;
+  const notaAprob = s => unica || s.anulacion ? '' : `<br><span class="apb">${apr(s) ? 'Aprobado por ' + esc(sello(s)) : 'Pendiente de aprobación'}</span>`;
+  const logo = new URL(sop ? 'logo-sos.jpg' : 'logo-integra.png', location.href).href;
+  const titulo = sop ? 'Orden de servicio' : 'Solicitud de servicio';
+  const empresas = [...new Set(lista.map(s => s.compania).filter(Boolean))];
   const css = `body{font-family:Arial,Helvetica,sans-serif;color:#1b1b1b;margin:28px;font-size:12px}
     .top{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #2f6b1f;padding-bottom:10px}
     .top img{height:54px}.top h1{margin:0;font-size:20px;color:#2f6b1f;text-align:right}.top p{margin:2px 0 0;text-align:right;color:#555}
@@ -921,19 +925,21 @@ function abrirDocSol(lista) {
       .txt{margin:14px 0}.pie{margin-top:22px;font-size:10px;color:#666}
     tr.anu td{color:#888}tr.anu td:not(:nth-child(4)){text-decoration:line-through}.apb{color:#2f6b1f;font-size:11px;font-weight:bold}.nc{color:#8a5a00;font-size:11px;font-weight:bold}.anm{margin-top:4px;color:#b42318;font-size:11px;text-decoration:none}
     tbody tr:not(.tot) td:first-child{white-space:nowrap}
+    ${sop ? `.top{border-bottom:5px solid #f3ad11}.top img{height:84px;border-radius:12px}.top h1,.datos b,.apb{color:#0b3d78}th{background:#0b3d78}th,td{border-color:#cdd8ee}tr.tot td{background:#fdf0cf}
+    body .barra button{border-color:#0b3d78;background:#0b3d78}body .barra button.sec{background:#fff;color:#0b3d78}` : ''}
     .barra{display:flex;gap:10px;justify-content:flex-end;align-items:center;flex-wrap:wrap;margin-bottom:18px}
     .barra button{font:bold 14px Arial,sans-serif;padding:10px 18px;border-radius:8px;border:2px solid #2f6b1f;background:#2f6b1f;color:#fff;cursor:pointer}
     .barra button.sec{background:#fff;color:#2f6b1f}.barra button:disabled{opacity:.6}
     @media print{body{margin:14mm}.barra{display:none}}`;
-  const nombrePdf = `Solicitud de servicio - ${ds.cliente} ${fechaISO(Date.now())}.pdf`.replace(/[\\/:*?"<>|]/g, '-');
+  const nombrePdf = `${titulo} - ${f.cliente} ${fechaISO(Date.now())}.pdf`.replace(/[\\/:*?"<>|]/g, '-');
   const filas = lista.map(s => { const an = s.anulacion; return `<tr class="${an ? 'anu' : ''}"><td>${esc(s.id)}</td><td>${esc(fmt(s.fechaServicio))}<br>${esc(s.horaServicio)}</td><td>${esc(s.ciudad)}</td><td>${esc(s.servicio)}${s.observaciones ? `<br><i>${esc(s.observaciones)}</i>` : ''}${!an && notaConf(s) ? `<br><span class="nc">${esc(notaConf(s))}</span>` : ''}${notaAprob(s)}${an ? `<div class="anm"><b>ANULADA</b> el ${esc(fechaHora(an.at))} por ${esc(an.usuarioNombre)}.<br>Motivo: ${esc(an.motivo)}</div>` : ''}</td><td class="n">${s.numAux}</td><td>${esc(s.tipoRef)}: ${esc(placaCompleta(s))}</td><td>${esc(s.lugar || '—')}</td><td>${esc(s.manifiesto || '—')}</td>${t ? `<td class="n">${cop(s.tarifa)}</td><td class="n">${an ? '—' : cop(valorSol(s))}</td>` : ''}</tr>`; }).join('');
-  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Solicitud de servicio - ${esc(ds.cliente)}</title><style>${css}</style></head><body>
+  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${titulo} - ${esc(f.cliente)}</title><style>${css}</style></head><body>
     <div class="barra"><span id="b-aviso"></span><button id="b-pdf">Descargar PDF</button><button id="b-imp" class="sec">Imprimir</button></div>
     <div id="hoja">
-    <div class="top"><img src="${logo}" alt="Integra"><div><h1>SOLICITUD DE SERVICIO</h1><p>Servicios complementarios</p></div></div>
-    <div class="datos"><div><b>Cliente:</b> ${esc(ds.cliente)}</div><div><b>Fecha de emisión:</b> ${esc(fmt(fechaISO(Date.now())))}</div>
-      <div><b>Servicios para el período:</b> ${esc(periodo)}</div>${encAprob}</div>
-    <p class="txt">Por medio del presente se solicita la prestación de los servicios complementarios relacionados a continuación, para las fechas, horas y cantidades indicadas.</p>
+    <div class="top"><img src="${logo}" alt="${sop ? 'Soporte Operativo' : 'Integra'}"><div><h1>${titulo.toUpperCase()}</h1><p>${sop ? 'Soporte Operativo' : 'Servicios complementarios'}</p></div></div>
+    <div class="datos"><div><b>Cliente:</b> ${esc(f.cliente)}</div><div><b>Fecha de emisión:</b> ${esc(fmt(fechaISO(Date.now())))}</div>
+      <div><b>Servicios para el período:</b> ${esc(periodo)}</div>${encAprob}${sop && empresas.length === 1 ? `<div><b>Empresa:</b> ${esc(empresas[0])}</div>` : ''}</div>
+    <p class="txt">${sop ? 'Soporte Operativo relaciona a continuación los servicios aprobados, con sus fechas, horas y cantidades.' : 'Por medio del presente se solicita la prestación de los servicios complementarios relacionados a continuación, para las fechas, horas y cantidades indicadas.'}</p>
     <table><thead><tr><th>N.º</th><th>Para cuándo</th><th>Ciudad</th><th>Servicio</th><th class="n">Cantidad (auxiliares)</th><th>Placa / bodega</th><th>Lugar de actividad</th><th>N.º manifiesto</th>${t ? '<th class="n">Tarifa unitaria (sin IVA)</th><th class="n">Total (sin IVA)</th>' : ''}</tr></thead>
       <tbody>${filas}<tr class="tot"><td colspan="4">TOTAL${hayAnul ? ' (sin solicitudes anuladas)' : ''}</td><td class="n">${totalAux}</td><td></td><td></td><td></td>${t ? `<td></td><td class="n">${cop(totalVal)}</td>` : ''}</tr></tbody></table>
     <p class="pie">Documento generado el ${esc(fechaHora(Date.now()).replace(/\.$/, ''))}.${t ? ' Valores sin IVA.' : ''}${hayAnul ? ' Las solicitudes anuladas se muestran como referencia y no suman al total.' : ''}</p></div><script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.14.0/dist/html2pdf.bundle.min.js"><\/script></body></html>`;

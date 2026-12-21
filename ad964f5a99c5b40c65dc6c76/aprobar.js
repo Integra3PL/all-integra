@@ -27,11 +27,32 @@ function tablaAprobadasSop() {
       <td>${esc(s.aprobacionSoporte.usuarioNombre)}<br><span class="muted">${fechaHora(s.aprobacionSoporte.at)}</span></td>
       <td>${puedeQuitar && (s.externo || !s.confirmacion) ? `<button class="btn sec" data-quitar="${s.id}">Quitar aprobación</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">Aún no hay órdenes de servicio aprobadas.</td></tr>'}</tbody></table></div></div>`;
 }
+let dsSop = { cliente: '', desde: '', hasta: '', tarifas: true };
+const listaDocSop = () => db.solicitudes.filter(s => s.aprobacionSoporte && s.cliente === dsSop.cliente && s.fechaServicio
+  && (!dsSop.desde || s.fechaServicio >= dsSop.desde) && (!dsSop.hasta || s.fechaServicio <= dsSop.hasta))
+  .sort((x, y) => (x.fechaServicio + x.horaServicio).localeCompare(y.fechaServicio + y.horaServicio));
+function cajaDocSop() {
+  const clientes = [...new Set(db.solicitudes.filter(s => s.aprobacionSoporte).map(s => s.cliente))].sort((a, b) => a.localeCompare(b, 'es'));
+  const n = dsSop.cliente ? listaDocSop().length : 0;
+  return `<div class="card" style="margin-bottom:16px"><h2>Documento para el cliente</h2>
+    <div class="filters" style="max-width:900px">
+      <div style="grid-column:span 2"><label>Cliente *</label><select id="ds-cli">${opts(clientes, dsSop.cliente, clientes.length ? 'Selecciona el cliente…' : 'Aún no hay órdenes aprobadas')}</select></div>
+      <div><label>Servicio desde</label><input type="date" id="ds-desde" value="${dsSop.desde}"></div>
+      <div><label>Servicio hasta</label><input type="date" id="ds-hasta" value="${dsSop.hasta}"></div>
+    </div>
+    ${V(`<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin:0 0 12px"><input type="checkbox" id="ds-tar" style="width:auto" ${dsSop.tarifas ? 'checked' : ''}> Incluir tarifas y totales en el documento</label>`)}
+    <button class="btn" id="ds-gen" ${n ? '' : 'disabled'}>Ver documento (descargar PDF o imprimir)${dsSop.cliente ? ` · ${n} orden(es)` : ''}</button></div>`;
+}
+function enlazarDocSop() {
+  for (const [id, k] of [['ds-cli', 'cliente'], ['ds-desde', 'desde'], ['ds-hasta', 'hasta']]) $('#' + id).onchange = e => { dsSop[k] = e.target.value; vOrdenes(); };
+  if ($('#ds-tar')) $('#ds-tar').onchange = e => { dsSop.tarifas = e.target.checked; };
+  $('#ds-gen').onclick = () => abrirDocSol(listaDocSop(), dsSop, true);
+}
 function vOrdenes() {
   if (!esOpsSop()) { vista = 'nueva'; return vNueva(); }
   $('#main').innerHTML = `<h1 style="margin:0 0 4px">Órdenes de servicio</h1>
-    <p class="muted" style="margin:0 0 14px">Servicios ya aprobados por Soporte Operativo, con su personal, fotos y seguimientos.</p>${tablaAprobadasSop()}`;
-  enlazarImagenes(); enlazarAprobarSop();
+    <p class="muted" style="margin:0 0 14px">Servicios ya aprobados por Soporte Operativo, con su personal, fotos y seguimientos.</p>${cajaDocSop()}${tablaAprobadasSop()}`;
+  enlazarImagenes(); enlazarAprobarSop(); enlazarDocSop();
 }
 async function aprobarSop(id, aprobar) {
   if (!confirm(aprobar ? `¿Aprobar el servicio ${id} por Soporte Operativo?` : `¿Quitar la aprobación de Soporte del servicio ${id}?`)) return;
