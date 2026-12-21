@@ -132,3 +132,7 @@ function serviciosPara(prov, ciudad) {
   if (!prov || !ciudad) return [];
   return CATALOGO.filter(s => s.prov === prov && (s.ciudad === null || s.ciudad === ciudad));
 }
+
+// Tipos de vehículo: se pide cuando la solicitud va con placa
+const VEHICULOS = ['NHR', 'SENCILLO', 'TURBO', 'PATINETA', 'TRACTOMULA'];
+const placaCompleta = s => s.vehiculo ? `${s.referencia} · ${s.vehiculo}` : (s.referencia || '');

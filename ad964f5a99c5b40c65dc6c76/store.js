@@ -124,11 +124,11 @@ function iniciarSesion(entrada, clave) {
 }
 async function cerrarSesion() { await sb.auth.signOut({ scope: 'local' }); yo = null; db = { usuarios: [], solicitudes: [], accesos: [], mias: [] }; }
 
-function datosSolicitud({ compania, ciudad, cliente, proveedor, servicio, numAux, fecha, hora, tipoRef, referencia, lugar, manifiesto, observaciones }) {
+function datosSolicitud({ compania, ciudad, cliente, proveedor, servicio, numAux, fecha, hora, tipoRef, vehiculo, referencia, lugar, manifiesto, observaciones }) {
   const s = serviciosPara(proveedor, ciudad).find(x => x.servicio === servicio);
   return {
     compania, ciudad, cliente, proveedor, servicio,
-    numAux: Number(numAux), fechaServicio: fecha, horaServicio: hora, tipoRef, referencia, lugar: (lugar || '').trim(), manifiesto: manifiesto || '', observaciones,
+    numAux: Number(numAux), fechaServicio: fecha, horaServicio: hora, tipoRef, vehiculo: tipoRef === 'PLACA' ? vehiculo || '' : '', referencia, lugar: (lugar || '').trim(), manifiesto: manifiesto || '', observaciones,
     tarifa: s ? s.tarifa : null,
     total: s ? s.tarifa * Number(numAux) : null
   };

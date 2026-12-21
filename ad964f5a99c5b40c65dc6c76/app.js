@@ -14,7 +14,7 @@ function toast(msg) {
 let vista = 'nueva';
 let confId = null;
 const COMPANIAS = ['INTEGRA', 'ORION'];
-const formVacio = () => ({ compania: '', ciudad: '', cliente: '', proveedor: '', servicio: '', numAux: '', fecha: '', hora: '', tipoRef: '', referencia: '', lugar: '', manifiesto: '', observaciones: '' });
+const formVacio = () => ({ compania: '', ciudad: '', cliente: '', proveedor: '', servicio: '', numAux: '', fecha: '', hora: '', tipoRef: '', vehiculo: '', referencia: '', lugar: '', manifiesto: '', observaciones: '' });
 let form = formVacio();
 let filtro = { desde: '', hasta: '', usuario: '', proveedor: '', cliente: '', ciudad: '', compania: '' };
 
@@ -207,6 +207,7 @@ function vNueva() {
       <div><label>7. Fecha del servicio</label><input id="f-fecha" type="date" value="${esc(form.fecha)}"></div>
       <div><label>8. Hora del servicio</label><input id="f-hora" type="time" value="${esc(form.hora)}"></div>
       <div><label>9. Tipo</label><select id="f-tipo">${opts(['PLACA', 'BODEGA'], form.tipoRef, 'Selecciona placa o bodega…')}</select></div>
+      <div id="box-veh" ${form.tipoRef === 'PLACA' ? '' : 'hidden'}><label>Tipo de vehículo</label><select id="f-veh">${opts(VEHICULOS, form.vehiculo, 'Selecciona el vehículo…')}</select></div>
       <div class="full"><label id="l-ref">10. Placa o bodega</label><input id="f-ref" maxlength="40" value="${esc(form.referencia)}" disabled placeholder="Primero elige el tipo"></div>
       <div class="full"><label>11. Lugar de actividad</label><input id="f-lugar" maxlength="120" value="${esc(form.lugar)}" placeholder="Dirección o sitio donde se hará la actividad"></div>
       <div class="full"><label>12. N.º de manifiesto <span class="muted">(opcional)</span></label><input id="f-man" maxlength="40" value="${esc(form.manifiesto)}" placeholder="Ej. 123456"></div>
@@ -215,7 +216,7 @@ function vNueva() {
     <button class="btn full" id="guardar" disabled>Guardar solicitud</button></div>`;
   const leerExtra = () => {
     form.numAux = $('#f-num').value; form.fecha = $('#f-fecha').value; form.hora = $('#f-hora').value;
-    form.tipoRef = $('#f-tipo').value; form.referencia = $('#f-ref').value.trim(); form.lugar = $('#f-lugar').value.trim(); form.manifiesto = $('#f-man').value.trim(); form.observaciones = $('#f-obs').value.trim();
+    form.tipoRef = $('#f-tipo').value; $('#box-veh').hidden = form.tipoRef !== 'PLACA'; form.vehiculo = form.tipoRef === 'PLACA' ? $('#f-veh').value : ''; form.referencia = $('#f-ref').value.trim(); form.lugar = $('#f-lugar').value.trim(); form.manifiesto = $('#f-man').value.trim(); form.observaciones = $('#f-obs').value.trim();
     const r = $('#f-ref'), t = form.tipoRef;
     r.disabled = !t; r.placeholder = t === 'PLACA' ? 'Ej. ABC123' : t === 'BODEGA' ? 'Nombre de la bodega' : 'Primero elige el tipo';
     $('#l-ref').textContent = t === 'PLACA' ? '10. Placa del vehículo' : t === 'BODEGA' ? '10. Nombre de la bodega' : '10. Placa o bodega';
@@ -240,10 +241,10 @@ function vNueva() {
       <div><span class="muted">Total${cantOk ? ` (${cant} × ${cop(s.tarifa)})` : ' (escribe el número de auxiliares)'}</span><br><b>${cantOk ? cop(s.tarifa * cant) : '—'}</b></div></div>` : '';
     leerExtra();
     const n = Number(form.numAux);
-    $('#guardar').disabled = !(listo && s && Number.isInteger(n) && n >= 1 && form.fecha && form.hora && form.tipoRef && form.referencia && form.lugar);
+    $('#guardar').disabled = !(listo && s && Number.isInteger(n) && n >= 1 && form.fecha && form.hora && form.tipoRef && (form.tipoRef !== 'PLACA' || form.vehiculo) && form.referencia && form.lugar);
   };
   ['#f-compania', '#f-ciudad', '#f-cliente', '#f-prov'].forEach(id => $(id).onchange = refrescar);
-  ['#f-num', '#f-fecha', '#f-hora', '#f-tipo', '#f-ref', '#f-lugar', '#f-man', '#f-obs'].forEach(id => { $(id).oninput = refrescar; $(id).onchange = refrescar; });
+  ['#f-num', '#f-fecha', '#f-hora', '#f-tipo', '#f-veh', '#f-ref', '#f-lugar', '#f-man', '#f-obs'].forEach(id => { $(id).oninput = refrescar; $(id).onchange = refrescar; });
   $('#f-ref').oninput = () => { if (form.tipoRef === 'PLACA') $('#f-ref').value = $('#f-ref').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); refrescar(); };
   $('#f-serv').onchange = () => { form.servicio = $('#f-serv').value; refrescar(); };
   $('#guardar').onclick = async () => {
@@ -285,7 +286,7 @@ function vLista() {
       <div><label>Ciudad</label><select id="x-ciudad">${opts(CIUDADES, filtro.ciudad, 'Todos')}</select></div>
     </div>
     <div class="tw"><table><thead><tr><th>N.º</th><th>Estado</th><th>Creada</th><th>Creada por</th><th>Compañía</th><th>Ciudad</th><th>Cliente</th><th>Proveedor</th><th>Tipo de servicio</th><th class="num">Aux.</th><th>Servicio para</th><th>Placa / bodega</th><th>Lugar de actividad</th><th>N.º manifiesto</th><th>Observaciones</th>${V('<th class="num">Tarifa unitaria</th><th class="num">Total pedido</th>')}<th class="num">Llegaron</th>${V('<th class="num">Total confirmado</th>')}<th>Confirmación</th><th>Acciones</th></tr></thead><tbody>
-    ${lista.map(s => `<tr class="${s.anulacion ? 'anul' : ''}"><td><b>${s.id}</b></td><td>${estadoCelda(s)}</td><td>${fechaHora(s.creado)}</td><td>${esc(s.usuarioNombre)}<br><span class="muted">${esc(s.usuarioCorreo)}</span></td><td>${esc(s.compania || '—')}</td><td>${esc(s.ciudad)}</td><td>${esc(s.cliente)}</td><td>${esc(s.proveedor)}</td><td>${esc(s.servicio)}</td><td class="num">${s.numAux ?? '—'}</td><td>${s.fechaServicio ? esc(s.fechaServicio) + ' ' + esc(s.horaServicio) : '—'}</td><td>${s.tipoRef ? esc(s.tipoRef) + ': ' + esc(s.referencia) : '—'}</td><td>${esc(s.lugar || '—')}</td><td>${esc(s.manifiesto || '—')}</td><td>${esc(s.observaciones)}</td>${V(`<td class="num">${cop(s.tarifa)}</td><td class="num"><b>${cop(s.tarifa != null && s.numAux ? s.tarifa * s.numAux : null)}</b></td>`)}${celdasConf(s)}<td>${accionesCelda(s)}</td></tr>`).join('')
+    ${lista.map(s => `<tr class="${s.anulacion ? 'anul' : ''}"><td><b>${s.id}</b></td><td>${estadoCelda(s)}</td><td>${fechaHora(s.creado)}</td><td>${esc(s.usuarioNombre)}<br><span class="muted">${esc(s.usuarioCorreo)}</span></td><td>${esc(s.compania || '—')}</td><td>${esc(s.ciudad)}</td><td>${esc(s.cliente)}</td><td>${esc(s.proveedor)}</td><td>${esc(s.servicio)}</td><td class="num">${s.numAux ?? '—'}</td><td>${s.fechaServicio ? esc(s.fechaServicio) + ' ' + esc(s.horaServicio) : '—'}</td><td>${s.tipoRef ? esc(s.tipoRef) + ': ' + esc(placaCompleta(s)) : '—'}</td><td>${esc(s.lugar || '—')}</td><td>${esc(s.manifiesto || '—')}</td><td>${esc(s.observaciones)}</td>${V(`<td class="num">${cop(s.tarifa)}</td><td class="num"><b>${cop(s.tarifa != null && s.numAux ? s.tarifa * s.numAux : null)}</b></td>`)}${celdasConf(s)}<td>${accionesCelda(s)}</td></tr>`).join('')
       || '<tr><td colspan="19" class="muted">Sin solicitudes para estos filtros.</td></tr>'}</tbody></table></div></div>`;
   [['desde', 'x-desde'], ['hasta', 'x-hasta'], ['usuario', 'x-usuario'], ['proveedor', 'x-proveedor'], ['compania', 'x-compania'], ['cliente', 'x-cliente'], ['ciudad', 'x-ciudad']]
     .forEach(([k, id]) => { const el = document.getElementById(id); if (el) el.onchange = () => { filtro[k] = el.value; vLista(); }; });
@@ -294,8 +295,8 @@ function vLista() {
   document.querySelectorAll('[data-anular]').forEach(b => b.onclick = () => accionAnular(b.dataset.anular, vLista));
   document.querySelectorAll('[data-aprobar]').forEach(b => b.onclick = () => accionAprobar(b.dataset.aprobar));
   document.querySelectorAll('[data-borrar]').forEach(b => b.onclick = () => accionBorrar(b.dataset.borrar, vLista));
-  $('#xls').onclick = () => descargarSinValores('Solicitudes', ['N.º', 'Fecha', 'Hora', 'Creada por (correo)', 'Nombre', 'Compañía', 'Ciudad', 'Cliente', 'Proveedor', 'Tipo de servicio', 'N.º auxiliares', 'Fecha del servicio', 'Hora del servicio', 'Tipo', 'Placa / bodega', 'Lugar de actividad', 'N.º manifiesto', 'Observaciones', 'Tarifa unitaria', 'Total pedido', 'Estado', 'Cantidad que llegó', 'Total confirmado', 'Confirmada por', 'Fecha confirmación', 'Observaciones confirmación', 'Soporte', 'Descuento', 'Valor del descuento', 'Motivo anulación', 'Anulada por', 'Fecha anulación', 'Aprobada por', 'Fecha aprobación', 'Observaciones aprobación'],
-    lista.map(s => { const d = new Date(s.creado); return [s.id, fechaISO(s.creado), d.toLocaleTimeString('es-CO'), s.usuarioCorreo, s.usuarioNombre, s.compania || '', s.ciudad, s.cliente, s.proveedor, s.servicio, s.numAux, s.fechaServicio, s.horaServicio, s.tipoRef, s.referencia, s.lugar || '', s.manifiesto || '', s.observaciones, s.tarifa, s.tarifa != null && s.numAux ? s.tarifa * s.numAux : null, estadoDe(s), s.confirmacion?.llegaron, s.confirmacion?.totalConfirmado, s.confirmacion?.usuarioCorreo, s.confirmacion ? fechaHora(s.confirmacion.at) : '', s.confirmacion?.observaciones, s.confirmacion?.soporte?.nombre, s.confirmacion?.descuento ? (s.confirmacion.descuento.tipo === 'TARDE' ? `Llegada tarde (10 % a ${s.confirmacion.descuento.cantidad} de ${s.confirmacion.llegaron})` : 'Cancelación') : '', s.confirmacion?.descuento ? s.confirmacion.descuento.base - s.confirmacion.totalConfirmado : null, s.anulacion?.motivo, s.anulacion?.usuarioCorreo, s.anulacion ? fechaHora(s.anulacion.at) : '', s.aprobacion?.usuarioCorreo, s.aprobacion ? fechaHora(s.aprobacion.at) : '', s.aprobacion?.observaciones]; }));
+  $('#xls').onclick = () => descargarSinValores('Solicitudes', ['N.º', 'Fecha', 'Hora', 'Creada por (correo)', 'Nombre', 'Compañía', 'Ciudad', 'Cliente', 'Proveedor', 'Tipo de servicio', 'N.º auxiliares', 'Fecha del servicio', 'Hora del servicio', 'Tipo', 'Placa / bodega', 'Tipo de vehículo', 'Lugar de actividad', 'N.º manifiesto', 'Observaciones', 'Tarifa unitaria', 'Total pedido', 'Estado', 'Cantidad que llegó', 'Total confirmado', 'Confirmada por', 'Fecha confirmación', 'Observaciones confirmación', 'Soporte', 'Descuento', 'Valor del descuento', 'Motivo anulación', 'Anulada por', 'Fecha anulación', 'Aprobada por', 'Fecha aprobación', 'Observaciones aprobación'],
+    lista.map(s => { const d = new Date(s.creado); return [s.id, fechaISO(s.creado), d.toLocaleTimeString('es-CO'), s.usuarioCorreo, s.usuarioNombre, s.compania || '', s.ciudad, s.cliente, s.proveedor, s.servicio, s.numAux, s.fechaServicio, s.horaServicio, s.tipoRef, s.referencia, s.vehiculo || '', s.lugar || '', s.manifiesto || '', s.observaciones, s.tarifa, s.tarifa != null && s.numAux ? s.tarifa * s.numAux : null, estadoDe(s), s.confirmacion?.llegaron, s.confirmacion?.totalConfirmado, s.confirmacion?.usuarioCorreo, s.confirmacion ? fechaHora(s.confirmacion.at) : '', s.confirmacion?.observaciones, s.confirmacion?.soporte?.nombre, s.confirmacion?.descuento ? (s.confirmacion.descuento.tipo === 'TARDE' ? `Llegada tarde (10 % a ${s.confirmacion.descuento.cantidad} de ${s.confirmacion.llegaron})` : 'Cancelación') : '', s.confirmacion?.descuento ? s.confirmacion.descuento.base - s.confirmacion.totalConfirmado : null, s.anulacion?.motivo, s.anulacion?.usuarioCorreo, s.anulacion ? fechaHora(s.anulacion.at) : '', s.aprobacion?.usuarioCorreo, s.aprobacion ? fechaHora(s.aprobacion.at) : '', s.aprobacion?.observaciones]; }));
 }
 const estadoCelda = s => pillEstado(s) + pasos(s);
 const pillEstado = s => s.anulacion ? `<span class="pill off">${s.anulacion.porSoporte ? 'Rechazada' : 'Anulada'}</span>` : s.aprobacion ? '<span class="pill ok">Aprobada</span>' : s.confirmacion ? `<span class="pill">${s.externo ? 'Cerrada' : 'Confirmada'}</span>`
@@ -373,7 +374,7 @@ function vAprob() {
         <div class="bar"><b style="font-size:16px">${s.id}</b><span class="pill pend">Confirmada</span></div>
         <p style="margin:6px 0 10px"><b>${esc(s.servicio)}</b><br><span class="muted">${s.compania ? esc(s.compania) + ' · ' : ''}${esc(s.proveedor)} · ${esc(s.cliente)} · ${esc(s.ciudad)}</span></p>
         <table class="kv"><tr><td>Servicio para</td><td>${esc(s.fechaServicio || '')} ${esc(s.horaServicio || '')}</td></tr>
-          <tr><td>${esc(s.tipoRef || 'Placa / bodega')}</td><td>${esc(s.referencia || '—')}</td></tr>
+          <tr><td>${esc(s.tipoRef || 'Placa / bodega')}</td><td>${esc(placaCompleta(s) || '—')}</td></tr>
           ${s.lugar ? `<tr><td>Lugar de actividad</td><td>${esc(s.lugar)}</td></tr>` : ''}
           ${s.manifiesto ? `<tr><td>N.º de manifiesto</td><td>${esc(s.manifiesto)}</td></tr>` : ''}
           <tr><td>Auxiliares</td><td class="${c.llegaron !== s.numAux ? 'dif' : ''}">Llegaron <b>${c.llegaron}</b> de <b>${s.numAux}</b> solicitados</td></tr>
@@ -408,7 +409,7 @@ const TEXTO_SOP = { PENDIENTE: 'Pendiente de Soporte', CAMBIOS: 'Cambios propues
 const datosSol = s => `${pasos(s)}<table class="kv"><tr><td>Solicitó</td><td>${esc(s.usuarioNombre)} <span class="muted">${esc(s.usuarioCorreo)} · ${fechaHora(s.creado)}</span></td></tr>
   <tr><td>Servicio</td><td><b>${esc(s.servicio)}</b> <span class="muted">${s.compania ? esc(s.compania) + ' · ' : ''}${esc(s.cliente)} · ${esc(s.ciudad)}</span></td></tr>
   <tr><td>Para cuándo</td><td>${esc(s.fechaServicio || '')} ${esc(s.horaServicio || '')}</td></tr>
-  <tr><td>${esc(s.tipoRef || 'Placa / bodega')}</td><td>${esc(s.referencia || '—')}</td></tr>
+  <tr><td>${esc(s.tipoRef || 'Placa / bodega')}</td><td>${esc(placaCompleta(s) || '—')}</td></tr>
   ${s.lugar ? `<tr><td>Lugar de actividad</td><td>${esc(s.lugar)}</td></tr>` : ''}
   ${s.manifiesto ? `<tr><td>N.º de manifiesto</td><td>${esc(s.manifiesto)}</td></tr>` : ''}
   ${s.observaciones ? `<tr><td>Observaciones</td><td>${esc(s.observaciones)}</td></tr>` : ''}</table>`;
@@ -772,7 +773,7 @@ function vConf() {
   $('#main').innerHTML = `<div class="card"><h1>Confirmaciones pendientes</h1>
     <p class="muted">Cuando el servicio se preste, confirma cuántos auxiliares llegaron y sube el soporte (foto o documento).</p>
     <div class="tw"><table><thead><tr><th>N.º</th><th>Servicio para</th><th>Compañía</th><th>Ciudad</th><th>Cliente</th><th>Proveedor</th><th>Tipo de servicio</th><th class="num">Pedidos</th><th>Placa / bodega</th><th>Lugar de actividad</th><th>N.º manifiesto</th><th></th></tr></thead><tbody>
-    ${lista.map(s => `<tr><td><b>${s.id}</b></td><td>${esc(s.fechaServicio || '')} ${esc(s.horaServicio || '')}</td><td>${esc(s.compania || '—')}</td><td>${esc(s.ciudad)}</td><td>${esc(s.cliente)}</td><td>${esc(s.proveedor)}</td><td>${esc(s.servicio)}</td><td class="num">${s.numAux ?? '—'}</td><td>${s.tipoRef ? esc(s.tipoRef) + ': ' + esc(s.referencia) : '—'}</td><td>${esc(s.lugar || '—')}</td><td>${esc(s.manifiesto || '—')}</td><td><button class="btn" data-conf="${s.id}">Confirmar</button></td></tr>`).join('')
+    ${lista.map(s => `<tr><td><b>${s.id}</b></td><td>${esc(s.fechaServicio || '')} ${esc(s.horaServicio || '')}</td><td>${esc(s.compania || '—')}</td><td>${esc(s.ciudad)}</td><td>${esc(s.cliente)}</td><td>${esc(s.proveedor)}</td><td>${esc(s.servicio)}</td><td class="num">${s.numAux ?? '—'}</td><td>${s.tipoRef ? esc(s.tipoRef) + ': ' + esc(placaCompleta(s)) : '—'}</td><td>${esc(s.lugar || '—')}</td><td>${esc(s.manifiesto || '—')}</td><td><button class="btn" data-conf="${s.id}">Confirmar</button></td></tr>`).join('')
       || '<tr><td colspan="9" class="muted">No hay solicitudes pendientes de confirmar.</td></tr>'}</tbody></table></div></div>`;
   document.querySelectorAll('[data-conf]').forEach(b => b.onclick = () => { confId = b.dataset.conf; vConf(); });
 }
@@ -782,7 +783,7 @@ function vConfirmar(id) {
   $('#main').innerHTML = `<div class="card" style="max-width:760px"><div class="bar"><button class="btn sec" id="volver">← Volver</button>${puedeAnular() ? '<button class="btn sec danger" id="c-anular">Anular solicitud</button>' : ''}</div>
     <h1 style="margin-top:14px">Confirmar servicio ${s.id}</h1>
     <div class="info" style="margin-top:8px"><b style="font-size:14px">${esc(s.servicio)}</b><br><span class="muted">${esc(s.proveedor)} · ${esc(s.cliente)} · ${esc(s.ciudad)}<br>
-      ${esc(s.fechaServicio || '')} ${esc(s.horaServicio || '')} · ${s.tipoRef ? esc(s.tipoRef) + ': ' + esc(s.referencia) : ''}</span></div>
+      ${esc(s.fechaServicio || '')} ${esc(s.horaServicio || '')} · ${s.tipoRef ? esc(s.tipoRef) + ': ' + esc(placaCompleta(s)) : ''}</span></div>
     <div class="grid">
       <div><label>Auxiliares solicitados</label><input value="${s.numAux ?? ''}" disabled></div>
       <div><label>Auxiliares que llegaron *</label><input id="c-llegaron" type="number" min="0" max="${s.numAux}" step="1" inputmode="numeric"></div>
@@ -870,7 +871,7 @@ function vDocSol() {
     ${V(`<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin:0 0 14px"><input type="checkbox" id="d-tar" style="width:auto" ${ds.tarifas ? 'checked' : ''}> Incluir tarifas y totales en el documento</label>`)}
     ${ds.cliente ? `<p class="muted">${lista.length} servicio(s) para ${esc(ds.cliente)}${ds.desde || ds.hasta ? ' en el rango elegido' : ''}.</p>` : ''}
     ${lista.length ? `<div class="tw"><table><thead><tr><th>N.º</th><th>Para cuándo</th><th>Ciudad</th><th>Proveedor</th><th>Servicio</th><th class="num">Cant.</th><th>Placa / bodega</th><th>Lugar de actividad</th><th>N.º manifiesto</th></tr></thead><tbody>
-      ${lista.map(s => `<tr><td>${s.id}${s.anulacion ? ' <span class="pill off">Anulada</span>' : ''}</td><td>${esc(s.fechaServicio)} ${esc(s.horaServicio)}</td><td>${esc(s.ciudad)}</td><td>${esc(s.proveedor)}</td><td>${esc(s.servicio)}</td><td class="num">${s.numAux}</td><td>${esc(s.tipoRef)}: ${esc(s.referencia)}</td><td>${esc(s.lugar || '—')}</td><td>${esc(s.manifiesto || '—')}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${lista.map(s => `<tr><td>${s.id}${s.anulacion ? ' <span class="pill off">Anulada</span>' : ''}</td><td>${esc(s.fechaServicio)} ${esc(s.horaServicio)}</td><td>${esc(s.ciudad)}</td><td>${esc(s.proveedor)}</td><td>${esc(s.servicio)}</td><td class="num">${s.numAux}</td><td>${esc(s.tipoRef)}: ${esc(placaCompleta(s))}</td><td>${esc(s.lugar || '—')}</td><td>${esc(s.manifiesto || '—')}</td></tr>`).join('')}</tbody></table></div>` : ''}
     <button class="btn full" id="d-gen" ${lista.length ? '' : 'disabled'}>Ver documento (descargar PDF o imprimir)</button></div>`;
   $('#d-cli').onchange = e => { ds.cliente = e.target.value; vDocSol(); };
   $('#d-desde').onchange = e => { ds.desde = e.target.value; vDocSol(); };
@@ -917,7 +918,7 @@ function abrirDocSol(lista) {
     .barra button.sec{background:#fff;color:#2f6b1f}.barra button:disabled{opacity:.6}
     @media print{body{margin:14mm}.barra{display:none}}`;
   const nombrePdf = `Solicitud de servicio - ${ds.cliente} ${fechaISO(Date.now())}.pdf`.replace(/[\\/:*?"<>|]/g, '-');
-  const filas = lista.map(s => { const an = s.anulacion; return `<tr class="${an ? 'anu' : ''}"><td>${esc(s.id)}</td><td>${esc(fmt(s.fechaServicio))}<br>${esc(s.horaServicio)}</td><td>${esc(s.ciudad)}</td><td>${esc(s.servicio)}${s.observaciones ? `<br><i>${esc(s.observaciones)}</i>` : ''}${!an && notaConf(s) ? `<br><span class="nc">${esc(notaConf(s))}</span>` : ''}${notaAprob(s)}${an ? `<div class="anm"><b>ANULADA</b> el ${esc(fechaHora(an.at))} por ${esc(an.usuarioNombre)}.<br>Motivo: ${esc(an.motivo)}</div>` : ''}</td><td class="n">${s.numAux}</td><td>${esc(s.tipoRef)}: ${esc(s.referencia)}</td><td>${esc(s.lugar || '—')}</td><td>${esc(s.manifiesto || '—')}</td>${t ? `<td class="n">${cop(s.tarifa)}</td><td class="n">${an ? '—' : cop(valorSol(s))}</td>` : ''}</tr>`; }).join('');
+  const filas = lista.map(s => { const an = s.anulacion; return `<tr class="${an ? 'anu' : ''}"><td>${esc(s.id)}</td><td>${esc(fmt(s.fechaServicio))}<br>${esc(s.horaServicio)}</td><td>${esc(s.ciudad)}</td><td>${esc(s.servicio)}${s.observaciones ? `<br><i>${esc(s.observaciones)}</i>` : ''}${!an && notaConf(s) ? `<br><span class="nc">${esc(notaConf(s))}</span>` : ''}${notaAprob(s)}${an ? `<div class="anm"><b>ANULADA</b> el ${esc(fechaHora(an.at))} por ${esc(an.usuarioNombre)}.<br>Motivo: ${esc(an.motivo)}</div>` : ''}</td><td class="n">${s.numAux}</td><td>${esc(s.tipoRef)}: ${esc(placaCompleta(s))}</td><td>${esc(s.lugar || '—')}</td><td>${esc(s.manifiesto || '—')}</td>${t ? `<td class="n">${cop(s.tarifa)}</td><td class="n">${an ? '—' : cop(valorSol(s))}</td>` : ''}</tr>`; }).join('');
   const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Solicitud de servicio - ${esc(ds.cliente)}</title><style>${css}</style></head><body>
     <div class="barra"><span id="b-aviso"></span><button id="b-pdf">Descargar PDF</button><button id="b-imp" class="sec">Imprimir</button></div>
     <div id="hoja">
@@ -986,7 +987,9 @@ function validarFila(f) {
   if (!ref) e.push('Falta la placa o bodega');
   const lugar = String(f[11] ?? '').trim().slice(0, 120); if (!lugar) e.push('Falta el lugar de actividad (columna L)');
   const compania = buscar(COMPANIAS, f[12]); if (!compania) e.push('Compañía debe ser INTEGRA u ORION (columna M)');
-  return { e, v: { compania, ciudad, cliente, proveedor, servicio, numAux: n, fecha, hora, tipoRef, referencia: ref, lugar, manifiesto: String(f[10] ?? '').trim().slice(0, 40), observaciones: String(f[9] ?? '').trim().slice(0, 500) } };
+  const vehiculo = tipoRef === 'PLACA' ? buscar(VEHICULOS, f[13]) : '';
+  if (tipoRef === 'PLACA' && !vehiculo) e.push('Falta el tipo de vehículo en la columna N (' + VEHICULOS.join(', ') + '). Si tu plantilla no la tiene, descárgala de nuevo');
+  return { e, v: { compania, ciudad, cliente, proveedor, servicio, numAux: n, fecha, hora, tipoRef, vehiculo: vehiculo || '', referencia: ref, lugar, manifiesto: String(f[10] ?? '').trim().slice(0, 40), observaciones: String(f[9] ?? '').trim().slice(0, 500) } };
 }
 let masiva = null;
 function vMasiva() {
@@ -1002,7 +1005,7 @@ function vMasiva() {
       const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
       const ws = wb.Sheets['SOLICITUDES'] || wb.Sheets[wb.SheetNames.find(n => n !== 'INSTRUCCIONES') || wb.SheetNames[0]];
       const filas = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' }).slice(1)
-        .map((f, i) => ({ n: i + 2, f })).filter(x => x.f.slice(0, 13).some(c => String(c).trim() !== ''));
+        .map((f, i) => ({ n: i + 2, f })).filter(x => x.f.slice(0, 14).some(c => String(c).trim() !== ''));
       if (!filas.length) { masiva = null; return pintarMasiva('<div class="warn">El archivo no tiene filas para cargar.</div>'); }
       if (filas.length > 500) { masiva = null; return pintarMasiva('<div class="warn">Máximo 500 filas por carga.</div>'); }
       masiva = filas.map(x => ({ n: x.n, ...validarFila(x.f) }));
@@ -1019,7 +1022,7 @@ function pintarMasiva(aviso) {
       : `<div class="info" style="margin:0">Las <b>${buenas}</b> filas están correctas y listas para cargar.</div>`}
     <div class="tw" style="margin-top:12px"><table><thead><tr><th>Fila</th><th>Estado</th><th>Compañía</th><th>Ciudad</th><th>Cliente</th><th>Proveedor</th><th>Tipo de servicio</th><th class="num">Aux.</th><th>Fecha / hora</th><th>Placa / bodega</th><th>Lugar</th><th>Manifiesto</th></tr></thead><tbody>
     ${masiva.map(x => `<tr><td>${x.n}</td><td>${x.e.length ? `<span class="pill off">Error</span><br><span class="muted" style="color:var(--danger)">${x.e.map(esc).join('<br>')}</span>` : '<span class="pill">OK</span>'}</td>
-      <td>${esc(x.v.compania)}</td><td>${esc(x.v.ciudad)}</td><td>${esc(x.v.cliente)}</td><td>${esc(x.v.proveedor)}</td><td>${esc(x.v.servicio)}</td><td class="num">${x.v.numAux || ''}</td><td>${esc(x.v.fecha)} ${esc(x.v.hora)}</td><td>${esc(x.v.tipoRef)} ${esc(x.v.referencia)}</td><td>${esc(x.v.lugar)}</td><td>${esc(x.v.manifiesto || '—')}</td></tr>`).join('')}</tbody></table></div>
+      <td>${esc(x.v.compania)}</td><td>${esc(x.v.ciudad)}</td><td>${esc(x.v.cliente)}</td><td>${esc(x.v.proveedor)}</td><td>${esc(x.v.servicio)}</td><td class="num">${x.v.numAux || ''}</td><td>${esc(x.v.fecha)} ${esc(x.v.hora)}</td><td>${esc(x.v.tipoRef)} ${esc(placaCompleta(x.v))}</td><td>${esc(x.v.lugar)}</td><td>${esc(x.v.manifiesto || '—')}</td></tr>`).join('')}</tbody></table></div>
     <button class="btn full" id="m-ok" ${malas.length ? 'disabled' : ''}>Cargar ${masiva.length} solicitudes</button>`;
   $('#m-ok').onclick = async () => {
     const cant = masiva.length;
