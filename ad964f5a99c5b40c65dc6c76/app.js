@@ -915,7 +915,6 @@ function abrirDocSol(lista, f = ds, sop = false) {
   const notaAprob = s => unica || s.anulacion ? '' : `<br><span class="apb">${apr(s) ? 'Aprobado por ' + esc(sello(s)) : 'Pendiente de aprobación'}</span>`;
   const logo = new URL(sop ? 'logo-sos.jpg' : 'logo-integra.png', location.href).href;
   const titulo = sop ? 'Orden de servicio' : 'Solicitud de servicio';
-  const empresas = [...new Set(lista.map(s => s.compania).filter(Boolean))];
   const css = `body{font-family:Arial,Helvetica,sans-serif;color:#1b1b1b;margin:28px;font-size:12px}
     .top{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #2f6b1f;padding-bottom:10px}
     .top img{height:54px}.top h1{margin:0;font-size:20px;color:#2f6b1f;text-align:right}.top p{margin:2px 0 0;text-align:right;color:#555}
@@ -932,16 +931,16 @@ function abrirDocSol(lista, f = ds, sop = false) {
     .barra button.sec{background:#fff;color:#2f6b1f}.barra button:disabled{opacity:.6}
     @media print{body{margin:14mm}.barra{display:none}}`;
   const nombrePdf = `${titulo} - ${f.cliente} ${fechaISO(Date.now())}.pdf`.replace(/[\\/:*?"<>|]/g, '-');
-  const filas = lista.map(s => { const an = s.anulacion; return `<tr class="${an ? 'anu' : ''}"><td>${esc(s.id)}</td><td>${esc(fmt(s.fechaServicio))}<br>${esc(s.horaServicio)}</td><td>${esc(s.ciudad)}</td><td>${esc(s.servicio)}${s.observaciones ? `<br><i>${esc(s.observaciones)}</i>` : ''}${!an && notaConf(s) ? `<br><span class="nc">${esc(notaConf(s))}</span>` : ''}${notaAprob(s)}${an ? `<div class="anm"><b>ANULADA</b> el ${esc(fechaHora(an.at))} por ${esc(an.usuarioNombre)}.<br>Motivo: ${esc(an.motivo)}</div>` : ''}</td><td class="n">${s.numAux}</td><td>${esc(s.tipoRef)}: ${esc(placaCompleta(s))}</td><td>${esc(s.lugar || '—')}</td><td>${esc(s.manifiesto || '—')}</td>${t ? `<td class="n">${cop(s.tarifa)}</td><td class="n">${an ? '—' : cop(valorSol(s))}</td>` : ''}</tr>`; }).join('');
+  const filas = lista.map(s => { const an = s.anulacion; return `<tr class="${an ? 'anu' : ''}"><td>${esc(s.id)}</td><td>${esc(fmt(s.fechaServicio))}<br>${esc(s.horaServicio)}</td>${sop ? `<td>${esc(s.cliente)}</td>` : ''}<td>${esc(s.ciudad)}</td><td>${esc(s.servicio)}${s.observaciones ? `<br><i>${esc(s.observaciones)}</i>` : ''}${!an && notaConf(s) ? `<br><span class="nc">${esc(notaConf(s))}</span>` : ''}${notaAprob(s)}${an ? `<div class="anm"><b>ANULADA</b> el ${esc(fechaHora(an.at))} por ${esc(an.usuarioNombre)}.<br>Motivo: ${esc(an.motivo)}</div>` : ''}</td><td class="n">${s.numAux}</td><td>${esc(s.tipoRef)}: ${esc(placaCompleta(s))}</td><td>${esc(s.lugar || '—')}</td><td>${esc(s.manifiesto || '—')}</td>${t ? `<td class="n">${cop(s.tarifa)}</td><td class="n">${an ? '—' : cop(valorSol(s))}</td>` : ''}</tr>`; }).join('');
   const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${titulo} - ${esc(f.cliente)}</title><style>${css}</style></head><body>
     <div class="barra"><span id="b-aviso"></span><button id="b-pdf">Descargar PDF</button><button id="b-imp" class="sec">Imprimir</button></div>
     <div id="hoja">
     <div class="top"><img src="${logo}" alt="${sop ? 'Soporte Operativo' : 'Integra'}"><div><h1>${titulo.toUpperCase()}</h1><p>${sop ? 'Soporte Operativo' : 'Servicios complementarios'}</p></div></div>
     <div class="datos"><div><b>Cliente:</b> ${esc(f.cliente)}</div><div><b>Fecha de emisión:</b> ${esc(fmt(fechaISO(Date.now())))}</div>
-      <div><b>Servicios para el período:</b> ${esc(periodo)}</div>${encAprob}${sop && empresas.length === 1 ? `<div><b>Empresa:</b> ${esc(empresas[0])}</div>` : ''}</div>
+      <div><b>Servicios para el período:</b> ${esc(periodo)}</div>${encAprob}</div>
     <p class="txt">${sop ? 'Soporte Operativo relaciona a continuación los servicios aprobados, con sus fechas, horas y cantidades.' : 'Por medio del presente se solicita la prestación de los servicios complementarios relacionados a continuación, para las fechas, horas y cantidades indicadas.'}</p>
-    <table><thead><tr><th>N.º</th><th>Para cuándo</th><th>Ciudad</th><th>Servicio</th><th class="n">Cantidad (auxiliares)</th><th>Placa / bodega</th><th>Lugar de actividad</th><th>N.º manifiesto</th>${t ? '<th class="n">Tarifa unitaria (sin IVA)</th><th class="n">Total (sin IVA)</th>' : ''}</tr></thead>
-      <tbody>${filas}<tr class="tot"><td colspan="4">TOTAL${hayAnul ? ' (sin solicitudes anuladas)' : ''}</td><td class="n">${totalAux}</td><td></td><td></td><td></td>${t ? `<td></td><td class="n">${cop(totalVal)}</td>` : ''}</tr></tbody></table>
+    <table><thead><tr><th>N.º</th><th>Para cuándo</th>${sop ? '<th>Subcliente</th>' : ''}<th>Ciudad</th><th>Servicio</th><th class="n">Cantidad (auxiliares)</th><th>Placa / bodega</th><th>Lugar de actividad</th><th>N.º manifiesto</th>${t ? '<th class="n">Tarifa unitaria (sin IVA)</th><th class="n">Total (sin IVA)</th>' : ''}</tr></thead>
+      <tbody>${filas}<tr class="tot"><td colspan="${sop ? 5 : 4}">TOTAL${hayAnul ? ' (sin solicitudes anuladas)' : ''}</td><td class="n">${totalAux}</td><td></td><td></td><td></td>${t ? `<td></td><td class="n">${cop(totalVal)}</td>` : ''}</tr></tbody></table>
     <p class="pie">Documento generado el ${esc(fechaHora(Date.now()).replace(/\.$/, ''))}.${t ? ' Valores sin IVA.' : ''}${hayAnul ? ' Las solicitudes anuladas se muestran como referencia y no suman al total.' : ''}</p></div><script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.14.0/dist/html2pdf.bundle.min.js"><\/script></body></html>`;
   const w = window.open('', '_blank');
   if (!w) return toast('El navegador bloqueó la ventana. Permite ventanas emergentes para este sitio.');

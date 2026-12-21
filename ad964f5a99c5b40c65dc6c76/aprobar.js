@@ -20,19 +20,21 @@ function cajaAprobarSop(s) {
 function tablaAprobadasSop() {
   const lista = db.solicitudes.filter(s => s.aprobacionSoporte && activa(s)).sort((a, b) => b.aprobacionSoporte.at - a.aprobacionSoporte.at).slice(0, 60);
   const puedeQuitar = ['admin', 'sop_coord'].includes(sesionActual().rol);
-  return `<div class="card"><div class="tw"><table><thead><tr><th>N.º</th><th>Cliente</th><th>Ciudad</th><th>Servicio</th><th>Para cuándo</th><th>Personal</th><th>Seguimientos</th><th>Aprobó</th><th></th></tr></thead><tbody>
-    ${lista.map(s => `<tr><td><b>${s.id}</b></td><td>${esc(s.cliente)}</td><td>${esc(s.ciudad)}</td><td>${esc(s.servicio)}</td><td>${esc(s.fechaServicio)} ${esc(s.horaServicio)}</td>
+  return `<div class="card"><div class="tw"><table><thead><tr><th>N.º</th><th>Cliente</th><th>Subcliente</th><th>Ciudad</th><th>Servicio</th><th>Para cuándo</th><th>Personal</th><th>Seguimientos</th><th>Aprobó</th><th></th></tr></thead><tbody>
+    ${lista.map(s => `<tr><td><b>${s.id}</b></td><td>${esc(clienteSop(s))}</td><td>${esc(s.cliente)}</td><td>${esc(s.ciudad)}</td><td>${esc(s.servicio)}</td><td>${esc(s.fechaServicio)} ${esc(s.horaServicio)}</td>
       <td>${(s.personal || []).map(p => `${esc(p.nombre)}${p.selfie ? ` <button class="btn sec" data-selfie="${esc(p.selfie.ruta)}" data-t="${esc(p.nombre)}">foto</button>` : ''}`).join('<br>')}</td>
       <td>${seguimientosDe(s).map(g => `<span class="muted">${fechaHora(g.at)}</span> ${esc(g.nota || 'Seguimiento registrado')}`).join('<br>')}</td>
       <td>${esc(s.aprobacionSoporte.usuarioNombre)}<br><span class="muted">${fechaHora(s.aprobacionSoporte.at)}</span></td>
-      <td>${puedeQuitar && (s.externo || !s.confirmacion) ? `<button class="btn sec" data-quitar="${s.id}">Quitar aprobación</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">Aún no hay órdenes de servicio aprobadas.</td></tr>'}</tbody></table></div></div>`;
+      <td>${puedeQuitar && (s.externo || !s.confirmacion) ? `<button class="btn sec" data-quitar="${s.id}">Quitar aprobación</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="10" class="muted">Aún no hay órdenes de servicio aprobadas.</td></tr>'}</tbody></table></div></div>`;
 }
+// Para Soporte el cliente es Integra, Orion u otra empresa; el cliente de ellos (p. ej. Davita) es el subcliente
+const clienteSop = s => s.compania || 'SIN COMPAÑÍA';
 let dsSop = { cliente: '', desde: '', hasta: '', tarifas: true };
-const listaDocSop = () => db.solicitudes.filter(s => s.aprobacionSoporte && s.cliente === dsSop.cliente && s.fechaServicio
+const listaDocSop = () => db.solicitudes.filter(s => s.aprobacionSoporte && clienteSop(s) === dsSop.cliente && s.fechaServicio
   && (!dsSop.desde || s.fechaServicio >= dsSop.desde) && (!dsSop.hasta || s.fechaServicio <= dsSop.hasta))
   .sort((x, y) => (x.fechaServicio + x.horaServicio).localeCompare(y.fechaServicio + y.horaServicio));
 function cajaDocSop() {
-  const clientes = [...new Set(db.solicitudes.filter(s => s.aprobacionSoporte).map(s => s.cliente))].sort((a, b) => a.localeCompare(b, 'es'));
+  const clientes = [...new Set(db.solicitudes.filter(s => s.aprobacionSoporte).map(clienteSop))].sort((a, b) => a.localeCompare(b, 'es'));
   const n = dsSop.cliente ? listaDocSop().length : 0;
   return `<div class="card" style="margin-bottom:16px"><h2>Documento para el cliente</h2>
     <div class="filters" style="max-width:900px">
