@@ -21,7 +21,7 @@ async function todas(tabla, orden) {   // el servidor entrega máximo 1000 filas
     if (d.length < 1000) return out;
   }
 }
-const aUsuario = p => ({ id: p.id, nombre: p.nombre, correo: p.correo, rol: p.rol, activo: p.activo, creado: p.creado, creadoPor: p.creado_por, cedula: p.cedula, celular: p.celular });
+const aUsuario = p => ({ id: p.id, nombre: p.nombre, correo: p.correo, rol: p.rol, activo: p.activo, creado: p.creado, creadoPor: p.creado_por, cedula: p.cedula, celular: p.celular, ciudad: p.ciudad });
 
 // Trae los datos vigentes del servidor. Si no hay sesión o el usuario fue desactivado, deja yo = null.
 async function sincronizar() {
@@ -52,10 +52,19 @@ function crearUsuario({ nombre, correo, clave, rol }) {
     if (yo) await sincronizar();
   });
 }
+async function rpcCiudad(nombre, args) {
+  const r = await sb.rpc(nombre, args);
+  if (r.error && /could not find the function/i.test(r.error.message)) throw new Error('Falta ejecutar en Supabase la actualización 18 (ciudad del personal).');
+  return revisar(r);
+}
 // Personal operativo: lo crea Operaciones; entra con la cédula como usuario
 const personalOperativo = () => db.usuarios.filter(u => u.rol === 'sop_campo');
-function crearPersonal({ nombre, cedula, celular, clave }) {
-  return intentar(async () => { await rpcSop('crear_personal', { p_nombre: nombre.trim(), p_cedula: cedula, p_celular: celular, p_clave: clave }); await sincronizar(); });
+function crearPersonal({ nombre, cedula, celular, clave, ciudad }) {
+  return intentar(async () => { await rpcCiudad('crear_personal', { p_nombre: nombre.trim(), p_cedula: cedula, p_celular: celular, p_clave: clave, p_ciudad: ciudad }); await sincronizar(); });
+}
+// La ciudad de una persona solo la cambia el Gerente (o el administrador)
+function ciudadPersonal(id, ciudad) {
+  return intentar(async () => { await rpcCiudad('personal_ciudad', { p_id: id, p_ciudad: ciudad }); await sincronizar(); });
 }
 function activarPersonal(id, activo) {
   return intentar(async () => { await rpcSop('personal_activar', { p_id: id, p_activo: activo }); await sincronizar(); });

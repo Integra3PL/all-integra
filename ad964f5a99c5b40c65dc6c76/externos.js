@@ -119,13 +119,14 @@ function ventanaCierre(id) {
 
 // ---------- Carga masiva de personal operativo (se muestra en «Personal operativo») ----------
 let nuevoPersonal = null;
-const COLS_PER = ['Nombre completo', 'Cédula (será su usuario)', 'Celular', 'Clave inicial (mínimo 6)'];
+const COLS_PER = ['Nombre completo', 'Cédula (será su usuario)', 'Celular', 'Clave inicial (mínimo 6)', 'Ciudad'];
 
 function plantillaPersonal() {
   const ws = XLSX.utils.aoa_to_sheet([COLS_PER]);
   ws['!cols'] = COLS_PER.map(() => ({ wch: 30 }));
   const ayuda = XLSX.utils.aoa_to_sheet([['Cómo llenar la plantilla'],
     ['Una fila por persona en la hoja PERSONAL. No cambies el orden de las columnas. Máximo 200 filas. Todo es obligatorio.'],
+    ['Ciudad, una de estas: ' + CIUDADES.join(', ') + '. Después solo la puede cambiar el Gerente.'],
     ['Cada persona entra a la app con su cédula y la clave inicial; luego puede cambiarla.'],
     ['Este archivo lleva claves: bórralo cuando termines de cargarlo.']]);
   ayuda['!cols'] = [{ wch: 100 }];
@@ -147,8 +148,10 @@ function validarPersona(f, vistas) {
   else if (personalOperativo().some(u => u.cedula === cedula)) e.push('Ya existe una persona con esa cédula');
   if (celular.length < 7 || celular.length > 15) e.push('Celular no válido');
   if (clave.length < 6) e.push('La clave debe tener mínimo 6 caracteres');
+  const ciudad = buscar(CIUDADES, f[4]);
+  if (!ciudad) e.push('Ciudad no válida (si tu plantilla no tiene la columna Ciudad, descárgala de nuevo)');
   vistas.add(cedula);
-  return { e, v: { nombre, cedula, celular, clave } };
+  return { e, v: { nombre, cedula, celular, clave, ciudad: ciudad || '' } };
 }
 
 function enlazarCargaPersonal() {
@@ -161,7 +164,7 @@ function enlazarCargaPersonal() {
       const ws = wb.Sheets['PERSONAL'] || wb.Sheets[wb.SheetNames[0]];
       const filas = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
       if (!sinAcento(filas[0]?.[0]).startsWith('NOMBRE')) return mal('El archivo no es la plantilla de personal. Descárgala en el paso 1.');
-      const datos = filas.slice(1).map((f, i) => ({ n: i + 2, f })).filter(x => x.f.slice(0, 4).some(c => String(c).trim() !== ''));
+      const datos = filas.slice(1).map((f, i) => ({ n: i + 2, f })).filter(x => x.f.slice(0, 5).some(c => String(c).trim() !== ''));
       if (!datos.length) return mal('El archivo no tiene filas para cargar.');
       if (datos.length > 200) return mal('Máximo 200 personas por carga.');
       const vistas = new Set();
@@ -177,8 +180,8 @@ function pintarPersonal(aviso) {
   if (!nuevoPersonal) return res.innerHTML = aviso || '';
   const malas = nuevoPersonal.filter(x => x.e.length);
   res.innerHTML = `${malas.length ? `<div class="warn">${malas.length} fila(s) con errores. Corrígelas y vuelve a subir el archivo: no se crea nadie hasta que todas estén bien.</div>` : `<div class="info">${nuevoPersonal.length} persona(s) listas para crear.</div>`}
-    <div class="tw"><table><thead><tr><th>Fila</th><th>Revisión</th><th>Nombre</th><th>Cédula</th><th>Celular</th></tr></thead><tbody>
-    ${nuevoPersonal.map(x => `<tr><td>${x.n}</td><td>${x.e.length ? `<span class="pill off">Error</span><br><span class="muted" style="color:var(--danger)">${x.e.map(esc).join('<br>')}</span>` : '<span class="pill ok">Bien</span>'}</td><td>${esc(x.v.nombre)}</td><td>${esc(x.v.cedula)}</td><td>${esc(x.v.celular)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="tw"><table><thead><tr><th>Fila</th><th>Revisión</th><th>Nombre</th><th>Cédula</th><th>Celular</th><th>Ciudad</th></tr></thead><tbody>
+    ${nuevoPersonal.map(x => `<tr><td>${x.n}</td><td>${x.e.length ? `<span class="pill off">Error</span><br><span class="muted" style="color:var(--danger)">${x.e.map(esc).join('<br>')}</span>` : '<span class="pill ok">Bien</span>'}</td><td>${esc(x.v.nombre)}</td><td>${esc(x.v.cedula)}</td><td>${esc(x.v.celular)}</td><td>${esc(x.v.ciudad)}</td></tr>`).join('')}</tbody></table></div>
     <button class="btn full" id="p-ok" ${malas.length ? 'disabled' : ''}>Crear ${nuevoPersonal.length} persona(s)</button>`;
   $('#p-ok').onclick = async () => {
     $('#p-ok').disabled = true;
