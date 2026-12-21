@@ -422,14 +422,14 @@ function vSop() {
   $('#main').innerHTML = `<h1 style="margin:0 0 4px">Solicitudes de Soporte Operativo</h1>
     <p class="muted" style="margin:0 0 14px">Acepta la solicitud, propón un cambio en la cantidad de auxiliares o recházala. Si propones cambios, el solicitante decide si los acepta.</p>
     ${pend.map(s => `<div class="card" style="margin-bottom:14px"><div class="bar"><b style="font-size:16px">${s.id}</b><span class="pill pend">Pendiente de Soporte</span></div>
-      ${datosSol(s)}
+      ${datosSol(s)}${s.soporte.cambioRechazado ? `<div class="warn"><b>No se aceptó el cambio.</b> Se propusieron ${s.soporte.cambioRechazado.numAux} auxiliares y ${esc(s.soporte.cambioRechazado.usuarioNombre)} no lo aceptó (${fechaHora(s.soporte.cambioRechazado.at)}). Acepta lo que se pidió o recházalo.</div>` : ''}
       <div class="grid" style="margin-top:8px">
         <div><label>Auxiliares solicitados</label><input value="${s.numAux ?? ''}" disabled></div>
-        <div><label>Cantidad que puede dar (solo si propones cambios)</label><input id="sp-n-${s.id}" type="number" min="1" max="999" step="1" inputmode="numeric" value="${s.numAux ?? ''}"></div>
-        <div class="full"><label>Observación (obligatoria para proponer cambios o rechazar)</label><textarea id="sp-o-${s.id}" rows="2" maxlength="500"></textarea></div>
+        <div ${s.soporte.cambioRechazado ? 'hidden' : ''}><label>Cantidad que puede dar (solo si propones cambios)</label><input id="sp-n-${s.id}" type="number" min="1" max="999" step="1" inputmode="numeric" value="${s.numAux ?? ''}"></div>
+        <div class="full"><label>Observación (obligatoria para ${s.soporte.cambioRechazado ? 'rechazar' : 'proponer cambios o rechazar'})</label><textarea id="sp-o-${s.id}" rows="2" maxlength="500"></textarea></div>
       </div>
       <div class="bar" style="justify-content:flex-start;margin-top:10px"><button class="btn" data-sp="ACEPTAR" data-id="${s.id}">Aceptar</button>
-        <button class="btn sec" data-sp="CAMBIOS" data-id="${s.id}">Proponer cambios</button>
+        ${s.soporte.cambioRechazado ? '' : `<button class="btn sec" data-sp="CAMBIOS" data-id="${s.id}">Proponer cambios</button>`}
         <button class="btn sec danger" data-sp="RECHAZAR" data-id="${s.id}">Rechazar</button></div></div>`).join('')
       || '<div class="card"><p class="muted" style="margin:0">No hay solicitudes pendientes de Soporte.</p></div>'}
     <div class="card"><h2 style="margin:0 0 8px;font-size:16px">Historial de Soporte</h2>
@@ -476,7 +476,7 @@ function vCamb() {
   const cambios = cambiosMios().slice().reverse();
   const rech = db.solicitudes.filter(s => s.anulacion?.porSoporte && esMia(s)).slice(0, 100);
   $('#main').innerHTML = `<h1 style="margin:0 0 4px">Respuestas de Soporte Operativo</h1>
-    <p class="muted" style="margin:0 0 14px">Soporte propuso cambios a tus solicitudes: acéptalos para que sigan su curso o recházalos para cerrar la solicitud.</p>
+    <p class="muted" style="margin:0 0 14px">Soporte propuso cambios a tus solicitudes: acéptalos o recházalos. Si los rechazas, la solicitud vuelve a Soporte, que decide si atiende lo que pediste.</p>
     ${cambios.map(s => `<div class="card" style="margin-bottom:14px"><div class="bar"><b style="font-size:16px">${s.id}</b><span class="pill pend">Cambios de Soporte</span></div>
       ${datosSol(s)}
       <div class="info"><span class="muted">Solicitaste</span> <b>${s.numAux}</b> <span class="muted">auxiliares · Soporte propone</span> <b>${s.soporte.propuesta.numAux}</b>
@@ -493,11 +493,11 @@ function vCamb() {
       || '<tr><td colspan="7" class="muted">No tienes solicitudes rechazadas.</td></tr>'}</tbody></table></div></div>`;
   document.querySelectorAll('[data-cb]').forEach(b => b.onclick = async () => {
     const id = b.dataset.id, a = b.dataset.cb;
-    if (a === 'RECHAZAR' && !confirm(`¿Rechazar los cambios de Soporte? La solicitud ${id} queda cerrada y podrás crear una nueva con otro proveedor.`)) return;
+    if (a === 'RECHAZAR' && !confirm(`¿Rechazar los cambios de Soporte? La solicitud ${id} vuelve a Soporte tal como la pediste, para que la acepte o la rechace.`)) return;
     document.querySelectorAll('[data-cb]').forEach(x => x.disabled = true);
     const err = await solicitanteResponder(id, a);
     if (err) { document.querySelectorAll('[data-cb]').forEach(x => x.disabled = false); return toast(err); }
-    toast(a === 'ACEPTAR' ? 'Cambios aceptados: la solicitud ' + id + ' sigue su curso' : 'Cambios rechazados: la solicitud ' + id + ' quedó cerrada');
+    toast(a === 'ACEPTAR' ? 'Cambios aceptados: la solicitud ' + id + ' sigue su curso' : 'Cambios rechazados: la solicitud ' + id + ' volvió a Soporte');
     pintarApp();
   });
 }
