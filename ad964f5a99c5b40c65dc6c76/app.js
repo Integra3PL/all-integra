@@ -718,7 +718,7 @@ function vMis() {
     ${ords.map(o => `<div class="card" style="margin-bottom:14px"><div class="bar"><b style="font-size:16px">${esc(o.id)}</b>
         <span class="pill ${o.fotoEstado === 'RECHAZADA' ? 'off' : o.selfieAt ? 'ok' : 'pend'}">${o.fotoEstado === 'APROBADA' ? 'Foto aprobada' : o.fotoEstado === 'RECHAZADA' ? 'Foto rechazada' : o.selfieAt ? 'Foto por aprobar' : 'Falta tu foto'}</span></div>
       <table class="kv"><tr><td>Servicio</td><td><b>${esc(o.servicio)}</b></td></tr><tr><td>Cliente</td><td>${esc(o.cliente)} · ${esc(o.ciudad)}</td></tr>
-        <tr><td>Cuándo</td><td><b>${esc(o.fecha || '')} ${esc(o.hora || '')}</b></td></tr>${o.pago != null ? `<tr><td>Te pagan</td><td><b>${cop(o.pago)}</b></td></tr>` : ''}${o.lugar ? `<tr><td>Lugar</td><td>${esc(o.lugar)}</td></tr>` : ''}</table>
+        <tr><td>Cuándo</td><td><b>${esc(o.fecha || '')} ${esc(o.hora || '')}</b></td></tr><tr><td>Te pagan</td><td>${o.pago != null ? `<b>${cop(o.pago)}</b>` : '<span class="muted">Por definir</span>'}</td></tr>${o.lugar ? `<tr><td>Lugar</td><td>${esc(o.lugar)}</td></tr>` : ''}</table>
       ${barraPasos([['Asignado', true], ['Foto enviada', !!o.selfieAt && o.fotoEstado !== 'RECHAZADA'], ['Aprobada', o.fotoEstado === 'APROBADA']])}
       ${o.fotoEstado === 'RECHAZADA' ? `<div class="warn"><b>Tu foto fue rechazada:</b> ${esc(o.fotoMotivo)}<br>Toma una nueva y envíala.</div>` : o.selfieAt ? `<div class="info">✅ Tu foto fue ${o.fotoEstado === 'APROBADA' ? 'aprobada' : 'enviada'} (${fechaHora(o.selfieAt)}).</div>` : ''}
       <input type="file" id="mf-${o.id}" accept="image/*" capture="user" hidden>
