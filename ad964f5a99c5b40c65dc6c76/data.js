@@ -133,18 +133,36 @@ let TARIFARIO = [];
 const llave = v => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
 const tarifarioDe = compania => TARIFARIO.filter(t => llave(t.compania) === llave(compania));
 const usaTarifario = (prov, compania) => prov === 'SOPORTE OPERATIVO' && tarifarioDe(compania).length > 0;
-const ciudadesPara = (prov, compania) => usaTarifario(prov, compania) ? [...new Set(tarifarioDe(compania).map(t => t.regional))].sort() : CIUDADES;
+// Clientes con tarifa propia en esa compañía (DH COLOMBIA, PRIMAVERA…)
+const clientesTarifa = compania => [...new Set(tarifarioDe(compania).map(t => t.cliente))].sort();
+const palabras = v => ' ' + llave(v).replace(/[^A-Z0-9]+/g, ' ').trim() + ' ';
+// Nombre del tarifario que corresponde a un cliente: «DH COLOMBIA SAS» es «DH COLOMBIA»
+function aliasTarifa(compania, cliente) {
+  const propios = clientesTarifa(compania);
+  return propios.find(c => llave(c) === llave(cliente))
+    || propios.find(c => llave(c) !== llave(compania) && palabras(cliente).includes(palabras(c))) || cliente;
+}
+// Si el cliente tiene tarifa propia ve SOLO la suya; si no, la general de la compañía
+function filasCliente(compania, cliente) {
+  const todas = tarifarioDe(compania), nombre = llave(aliasTarifa(compania, cliente));
+  const propias = todas.filter(t => llave(t.cliente) === nombre);
+  return propias.length ? propias : todas.filter(t => llave(t.cliente) === llave(compania));
+}
+const ciudadesPara = (prov, compania, cliente) => !usaTarifario(prov, compania) ? CIUDADES
+  : [...new Set((cliente ? filasCliente(compania, cliente) : tarifarioDe(compania)).map(t => t.regional))].sort();
 // Clientes de Integra y Orion: los de siempre más los que vengan en el tarifario
 const clientesTodos = () => [...new Set([...CLIENTES, ...TARIFARIO.filter(t => /^(INTEGRA|ORION)/.test(llave(t.compania))).map(t => t.cliente)])];
+// Para la lista de «Nueva solicitud»: primero los del tarifario de la compañía y luego los demás, sin repetir
+function gruposClientes(prov, compania) {
+  const propios = prov === 'MK' ? [] : clientesTarifa(compania);
+  if (!propios.length) return [['', CLIENTES]];
+  const otros = CLIENTES.filter(c => aliasTarifa(compania, c) === c && !propios.some(p => llave(p) === llave(c)));
+  return [['Con tarifa en el tarifario', propios], ['Otros clientes (tarifa general)', otros]];
+}
 function serviciosPara(prov, ciudad, compania, cliente) {
   if (!prov || !ciudad) return [];
-  if (usaTarifario(prov, compania)) {   // la tarifa propia del cliente manda; si no tiene, la general de la compañía
-    const mapa = new Map();
-    for (const general of [true, false]) tarifarioDe(compania)
-      .filter(t => t.regional === ciudad && llave(t.cliente) === llave(general ? compania : cliente))
-      .forEach(t => mapa.set(t.servicio, { prov, ciudad, servicio: t.servicio, tarifa: Number(t.tarifa), clienteTarifa: t.cliente }));
-    return [...mapa.values()];
-  }
+  if (usaTarifario(prov, compania)) return filasCliente(compania, cliente).filter(t => t.regional === ciudad)
+    .map(t => ({ prov, ciudad, servicio: t.servicio, tarifa: Number(t.tarifa), clienteTarifa: t.cliente }));
   return CATALOGO.filter(s => s.prov === prov && (s.ciudad === null || s.ciudad === ciudad));
 }
 

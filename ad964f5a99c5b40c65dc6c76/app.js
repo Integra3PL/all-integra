@@ -228,7 +228,11 @@ function vNueva() {
   const leer = () => { form.compania = $('#f-compania').value; form.ciudad = $('#f-ciudad').value; form.cliente = $('#f-cliente').value; form.proveedor = $('#f-prov').value; };
   const refrescar = () => {
     leer();
-    const ciudades = ciudadesPara(form.proveedor, form.compania);
+    const grupos = gruposClientes(form.proveedor, form.compania);
+    if (form.cliente && !grupos.some(g => g[1].includes(form.cliente))) form.cliente = '';
+    const op = v => `<option ${v === form.cliente ? 'selected' : ''}>${esc(v)}</option>`;
+    $('#f-cliente').innerHTML = '<option value="">Selecciona el cliente…</option>' + grupos.map(([t, lista]) => t ? `<optgroup label="${t}">${lista.map(op).join('')}</optgroup>` : lista.map(op).join('')).join('');
+    const ciudades = ciudadesPara(form.proveedor, form.compania, form.cliente);
     if (form.ciudad && !ciudades.includes(form.ciudad)) form.ciudad = '';
     $('#f-ciudad').innerHTML = opts(ciudades, form.ciudad, 'Selecciona la ciudad…');
     const lista = serviciosPara(form.proveedor, form.ciudad, form.compania, form.cliente);
@@ -1004,7 +1008,7 @@ function validarFila(f) {
   const e = [];
   const proveedor = buscar(PROVEEDORES, f[2]), compania = buscar(COMPANIAS, f[12]);
   const ciudad = buscar(ciudadesPara(proveedor, compania), f[0]); if (!ciudad) e.push('Ciudad o regional no válida');
-  const cliente = buscar(clientesTodos(), f[1]); if (!cliente) e.push('Cliente no está en la lista');
+  const nombre = buscar(clientesTodos(), f[1]), cliente = nombre && proveedor === 'SOPORTE OPERATIVO' ? aliasTarifa(compania, nombre) : nombre; if (!cliente) e.push('Cliente no está en la lista');
   if (!proveedor) e.push('Proveedor debe ser MK o SOPORTE OPERATIVO');
   let servicio = null;
   if (ciudad && proveedor) {
