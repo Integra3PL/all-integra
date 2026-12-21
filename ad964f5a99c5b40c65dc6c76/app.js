@@ -242,12 +242,14 @@ function vNueva() {
     const sel = $('#f-serv');
     sel.disabled = !listo || !nombres.length;
     sel.innerHTML = opts(nombres, form.servicio, !listo ? 'Primero elige compañía, ciudad, cliente y proveedor' : (nombres.length ? 'Selecciona el servicio…' : 'Sin servicios disponibles'));
+    [...sel.options].forEach(o => { if (lista.find(x => x.servicio === o.value)?.porCotizar) { o.value = o.textContent; o.textContent += ' · por cotizar'; } });
+    sel.value = form.servicio;
     $('#aviso').innerHTML = listo && !nombres.length
       ? `<div class="warn">${esc(form.proveedor)} no tiene tarifa en <b>${esc(form.ciudad)}</b>. Prueba con otro proveedor.</div>` : '';
     const s = lista.find(x => x.servicio === form.servicio);
     const cant = Number($('#f-num').value);
     const cantOk = Number.isInteger(cant) && cant >= 1;
-    $('#resumen').innerHTML = s && verValores() ? `<div class="info tarifas">
+    $('#resumen').innerHTML = s?.porCotizar ? '<div class="info">Este servicio no tiene tarifa: el <b style="font-size:14px">Gerente de Soporte</b> la pondrá y te llegará a «Respuestas de Soporte» para que la apruebes.</div>' : s && verValores() ? `<div class="info tarifas">
       <div><span class="muted">Tarifa unitaria 2026 (sin IVA)</span><br><b>${cop(s.tarifa)}</b></div>
       <div><span class="muted">Total${cantOk ? ` (${cant} × ${cop(s.tarifa)})` : ' (escribe el número de auxiliares)'}</span><br><b>${cantOk ? cop(s.tarifa * cant) : '—'}</b></div></div>` : '';
     leerExtra();
@@ -436,12 +438,15 @@ function vSop() {
     ${pend.map(s => `<div class="card" style="margin-bottom:14px"><div class="bar"><b style="font-size:16px">${s.id}</b><span class="pill pend">Pendiente de Soporte</span></div>
       ${datosSol(s)}${s.soporte.cambioRechazado ? `<div class="warn"><b>No se aceptó el cambio.</b> Se propusieron ${s.soporte.cambioRechazado.numAux} auxiliares y ${esc(s.soporte.cambioRechazado.usuarioNombre)} no lo aceptó (${fechaHora(s.soporte.cambioRechazado.at)}). Acepta lo que se pidió o recházalo.</div>` : ''}
       <div class="grid" style="margin-top:8px">
+        ${s.porCotizar ? (['admin', 'sop_coord'].includes(sesionActual().rol) ? `<div class="full"><div class="warn">Servicio sin tarifa. Pon la tarifa y el costo por auxiliar; quien lo pidió debe aprobar la tarifa. El costo no lo ve.</div></div>
+        <div><label>Tarifa por auxiliar $ *</label><input id="sp-t-${s.id}" type="number" min="1" step="100" inputmode="numeric"></div><div><label>Costo por auxiliar (pago al personal) $ *</label><input id="sp-c-${s.id}" type="number" min="0" step="100" inputmode="numeric"></div>`
+          : '<div class="full"><div class="warn">Servicio sin tarifa: el Gerente de Soporte debe ponerla.</div></div>') : ''}
         <div><label>Auxiliares solicitados</label><input value="${s.numAux ?? ''}" disabled></div>
-        <div ${s.soporte.cambioRechazado ? 'hidden' : ''}><label>Cantidad que puede dar (solo si propones cambios)</label><input id="sp-n-${s.id}" type="number" min="1" max="999" step="1" inputmode="numeric" value="${s.numAux ?? ''}"></div>
+        <div ${s.soporte.cambioRechazado && !s.porCotizar ? 'hidden' : ''}><label>Cantidad que puede dar (solo si propones cambios)</label><input id="sp-n-${s.id}" type="number" min="1" max="999" step="1" inputmode="numeric" value="${s.numAux ?? ''}"></div>
         <div class="full"><label>Observación (obligatoria para ${s.soporte.cambioRechazado ? 'rechazar' : 'proponer cambios o rechazar'})</label><textarea id="sp-o-${s.id}" rows="2" maxlength="500"></textarea></div>
       </div>
-      <div class="bar" style="justify-content:flex-start;margin-top:10px"><button class="btn" data-sp="ACEPTAR" data-id="${s.id}">Aceptar</button>
-        ${s.soporte.cambioRechazado ? '' : `<button class="btn sec" data-sp="CAMBIOS" data-id="${s.id}">Proponer cambios</button>`}
+      <div class="bar" style="justify-content:flex-start;margin-top:10px">${s.porCotizar ? (['admin', 'sop_coord'].includes(sesionActual().rol) ? `<button class="btn" data-cot="${s.id}">Enviar tarifa para aprobación</button>` : '') : `<button class="btn" data-sp="ACEPTAR" data-id="${s.id}">Aceptar</button>`}
+        ${s.porCotizar || s.soporte.cambioRechazado ? '' : `<button class="btn sec" data-sp="CAMBIOS" data-id="${s.id}">Proponer cambios</button>`}
         <button class="btn sec danger" data-sp="RECHAZAR" data-id="${s.id}">Rechazar</button></div></div>`).join('')
       || '<div class="card"><p class="muted" style="margin:0">No hay solicitudes pendientes de Soporte.</p></div>'}
     <div class="card"><h2 style="margin:0 0 8px;font-size:16px">Historial de Soporte</h2>
@@ -449,6 +454,19 @@ function vSop() {
     ${hist.map(s => { const so = s.soporte; return `<tr class="${s.anulacion ? 'anul' : ''}"><td><b>${s.id}</b></td><td>${esc(TEXTO_SOP[so.estado] || so.estado)}</td><td>${esc(s.usuarioNombre)}</td><td>${esc(s.cliente)}</td><td>${esc(s.ciudad)}</td><td>${esc(s.servicio)}</td><td>${esc(s.fechaServicio || '')} ${esc(s.horaServicio || '')}</td><td class="num">${auxTexto(s)}</td>
       <td>${so.at ? `${fechaHora(so.at)}<br><span class="muted">${esc(so.usuarioNombre)}</span>` : '—'}${so.propuesta ? `<br>Propuso ${so.propuesta.numAux} auxiliares` : ''}${so.observacion ? `<br>${esc(so.observacion)}` : ''}${reabrible(s) ? `<br><button class="btn sec" data-reabrir="${s.id}" style="margin-top:6px">Corregir respuesta</button>` : ''}</td></tr>`; }).join('')
       || '<tr><td colspan="9" class="muted">Aún no hay solicitudes respondidas.</td></tr>'}</tbody></table></div></div>`;
+  document.querySelectorAll('[data-cot]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.cot, t = Number($(`#sp-t-${id}`).value), c = $(`#sp-c-${id}`).value, n = Number($(`#sp-n-${id}`).value);
+    if (!(t > 0)) return toast('Escribe la tarifa por auxiliar.');
+    if (c === '' || Number(c) < 0 || Number(c) > t) return toast('Escribe el costo (no puede ser mayor que la tarifa).');
+    b.disabled = true;
+    const err = await intentar(async () => {
+      const r = await sb.rpc('soporte_cotizar', { p_id: id, p_tarifa: t, p_costo: Number(c), p_num: n || null, p_obs: $(`#sp-o-${id}`).value.trim() });
+      if (r.error && /could not find the function/i.test(r.error.message)) return 'Falta ejecutar en Supabase la actualización 23 (servicios generales).';
+      revisar(r); await sincronizar().catch(() => {});
+    });
+    if (err) { b.disabled = false; return toast(err); }
+    toast('Tarifa enviada para aprobación'); pintarApp();
+  });
   document.querySelectorAll('[data-sp]').forEach(b => b.onclick = async () => {
     const id = b.dataset.id, a = b.dataset.sp, s = db.solicitudes.find(x => x.id === id);
     const n = Number($(`#sp-n-${id}`).value), o = $(`#sp-o-${id}`).value.trim();
@@ -491,11 +509,11 @@ function vCamb() {
     <p class="muted" style="margin:0 0 14px">Soporte propuso cambios a tus solicitudes: acéptalos o recházalos. Si los rechazas, la solicitud vuelve a Soporte, que decide si atiende lo que pediste.</p>
     ${cambios.map(s => `<div class="card" style="margin-bottom:14px"><div class="bar"><b style="font-size:16px">${s.id}</b><span class="pill pend">Cambios de Soporte</span></div>
       ${datosSol(s)}
-      <div class="info"><span class="muted">Solicitaste</span> <b>${s.numAux}</b> <span class="muted">auxiliares · Soporte propone</span> <b>${s.soporte.propuesta.numAux}</b>
+      ${s.soporte.cotizacion ? `<div class="info"><span class="muted">Tarifa propuesta por auxiliar</span> <b>${cop(s.soporte.cotizacion.tarifa)}</b><br><span class="muted">Total por ${s.soporte.propuesta.numAux} auxiliar(es):</span> <b>${cop(s.soporte.cotizacion.tarifa * s.soporte.propuesta.numAux)}</b> <span class="muted">sin IVA</span><br><span class="muted">${esc(s.soporte.usuarioNombre)} · ${fechaHora(s.soporte.at)}</span><br>${esc(s.soporte.observacion)}</div>` : `<div class="info"><span class="muted">Solicitaste</span> <b>${s.numAux}</b> <span class="muted">auxiliares · Soporte propone</span> <b>${s.soporte.propuesta.numAux}</b>
         <br><span class="muted">${esc(s.soporte.usuarioNombre)} · ${fechaHora(s.soporte.at)}</span><br>${esc(s.soporte.observacion)}
-        ${s.tarifa != null && verValores() ? `<br><span class="muted">Total con el cambio:</span> <b>${cop(s.tarifa * s.soporte.propuesta.numAux)}</b>` : ''}</div>
-      <div class="bar" style="justify-content:flex-start;margin-top:10px"><button class="btn" data-cb="ACEPTAR" data-id="${s.id}">Aceptar cambios</button>
-        <button class="btn sec danger" data-cb="RECHAZAR" data-id="${s.id}">Rechazar cambios</button></div></div>`).join('')
+        ${s.tarifa != null && verValores() ? `<br><span class="muted">Total con el cambio:</span> <b>${cop(s.tarifa * s.soporte.propuesta.numAux)}</b>` : ''}</div>`}
+      <div class="bar" style="justify-content:flex-start;margin-top:10px"><button class="btn" data-cb="ACEPTAR" data-id="${s.id}">${s.soporte.cotizacion ? 'Aprobar tarifa' : 'Aceptar cambios'}</button>
+        <button class="btn sec danger" data-cb="RECHAZAR" data-id="${s.id}">${s.soporte.cotizacion ? 'No aprobar' : 'Rechazar cambios'}</button></div></div>`).join('')
       || '<div class="card"><p class="muted" style="margin:0">No tienes cambios de Soporte por responder.</p></div>'}
     <div class="card"><h2 style="margin:0 0 4px;font-size:16px">Solicitudes rechazadas</h2>
     <p class="muted" style="margin:0 0 8px">Quedaron cerradas. Si aún necesitas el servicio, crea una solicitud nueva con otro proveedor desde «Nueva solicitud».</p>

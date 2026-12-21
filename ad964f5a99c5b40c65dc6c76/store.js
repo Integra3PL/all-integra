@@ -48,6 +48,8 @@ async function cargarTarifas() {
   const campo = yo?.rol === 'sop_campo', soporte = ['admin', 'sop_coord', 'sop_ops'].includes(yo?.rol);
   const t = yo && !campo ? await sb.rpc('tarifario_leer') : null;
   TARIFARIO = Array.isArray(t?.data) ? t.data : [];
+  const gen = yo && !campo ? await sb.rpc('generales_leer') : null;
+  GENERALES = Array.isArray(gen?.data) ? gen.data.filter(x => typeof x === 'string') : [];
   const g = soporte ? await sb.from('pagos').select('*').order('solicitud_id', { ascending: false }).limit(1000) : null;
   db.pagos = Array.isArray(g?.data) ? g.data : [];
 }
@@ -150,7 +152,8 @@ function datosSolicitud({ compania, ciudad, cliente, proveedor, servicio, numAux
     numAux: Number(numAux), fechaServicio: fecha, horaServicio: hora, tipoRef, vehiculo: tipoRef === 'PLACA' ? vehiculo || '' : '', referencia, lugar: (lugar || '').trim(), manifiesto: manifiesto || '', observaciones,
     clienteTarifa: s?.clienteTarifa || '',
     tarifa: s ? s.tarifa : null,
-    total: s ? s.tarifa * Number(numAux) : null
+    total: s && s.tarifa != null ? s.tarifa * Number(numAux) : null,
+    porCotizar: !!s?.porCotizar
   };
 }
 // El número, la fecha y el creador los asigna el servidor

@@ -57,11 +57,11 @@ async function pintarPublico(token, desdeBuscador) {
     <button class="btn full grande">Enviar solicitud</button><div class="err" id="p-err"></div></form>`);
   if (desdeBuscador) $('#p-otra').onclick = pintarBuscarEmpresa;
   const v = id => $('#' + id).value.trim();
-  const delCliente = s => tarCli.length <= 1 || s.cliente === v('p-ctar');
+  const delCliente = s => !s.cliente || tarCli.length <= 1 || s.cliente === v('p-ctar');
   const elegido = () => emp.servicios.find(s => delCliente(s) && s.ciudad === v('p-ciudad') && s.servicio === v('p-servicio'));
   const valor = () => {
     const s = elegido(), n = Number(v('p-num'));
-    $('#p-valor').innerHTML = s && s.tarifa != null ? `<div class="info">Tarifa por auxiliar: <b>${cop(s.tarifa)}</b>${n >= 1 ? ` · Total (${n}): <b>${cop(s.tarifa * n)}</b>` : ''} <span class="muted">sin IVA</span></div>` : '';
+    $('#p-valor').innerHTML = s?.porCotizar ? '<div class="info">Este servicio se cotiza: Soporte te enviará la tarifa a tu enlace de seguimiento para que la apruebes.</div>' : s && s.tarifa != null ? `<div class="info">Tarifa por auxiliar: <b>${cop(s.tarifa)}</b>${n >= 1 ? ` · Total (${n}): <b>${cop(s.tarifa * n)}</b>` : ''} <span class="muted">sin IVA</span></div>` : '';
   };
   $('#p-ciudad').onchange = () => {
     const lista = [...new Set(emp.servicios.filter(s => delCliente(s) && s.ciudad === v('p-ciudad')).map(s => s.servicio))];
@@ -102,13 +102,13 @@ async function pintarEstadoPublico(seg) {
   if (!s) return avisoPublico('Enlace no válido', 'No encontramos esta solicitud.');
   const aceptada = ['ACEPTADA', 'CAMBIOS_ACEPTADOS'].includes(s.estado);
   const [texto, clase] = s.anulada ? ['No se atenderá', 'off'] : s.aprobado || s.cerrado ? ['Servicio realizado', 'ok'] : aceptada ? ['Aceptada', 'ok']
-    : s.estado === 'CAMBIOS' ? ['Te proponen un cambio', 'pend'] : ['En revisión', 'pend'];
+    : s.estado === 'CAMBIOS' ? [s.cotizacion ? 'Aprueba la tarifa' : 'Te proponen un cambio', 'pend'] : ['En revisión', 'pend'];
   cajaPublica(`<div class="card"><div class="bar"><h1>Solicitud ${esc(s.id)}</h1><span class="pill ${clase}">${texto}</span></div>
     <table class="kv"><tr><td>Empresa</td><td>${esc(s.empresa)} · ${esc(s.cliente)}</td></tr><tr><td>Servicio</td><td><b>${esc(s.servicio)}</b></td></tr><tr><td>Ciudad</td><td>${esc(s.ciudad)} · ${esc(s.lugar)}</td></tr>
       <tr><td>Cuándo</td><td>${esc(s.fecha)} ${esc(s.hora)}</td></tr><tr><td>Auxiliares</td><td>${s.numAux}</td></tr></table>
     ${s.anulada ? `<div class="warn">${esc(s.motivo)}</div>` : ''}
-    ${s.estado === 'CAMBIOS' && !s.anulada ? `<div class="info">Soporte puede atender con <b>${s.propuesta}</b> auxiliares.<br>${esc(s.observacion)}</div>
-      <button class="btn full" data-r="ACEPTAR">Aceptar el cambio</button><button class="btn sec" style="width:100%;margin-top:10px" data-r="RECHAZAR">No aceptar</button>` : ''}
+    ${s.estado === 'CAMBIOS' && !s.anulada ? `<div class="info">${s.cotizacion ? `Tarifa por auxiliar: <b>${cop(s.cotizacion)}</b><br>Total por ${s.propuesta}: <b>${cop(s.cotizacion * s.propuesta)}</b> <span class="muted">sin IVA</span>` : `Soporte puede atender con <b>${s.propuesta}</b> auxiliares.`}<br>${esc(s.observacion)}</div>
+      <button class="btn full" data-r="ACEPTAR">${s.cotizacion ? 'Aprobar la tarifa' : 'Aceptar el cambio'}</button><button class="btn sec" style="width:100%;margin-top:10px" data-r="RECHAZAR">No aceptar</button>` : ''}
     <button class="btn sec" style="width:100%;margin-top:14px" onclick="location.reload()">Actualizar</button></div>`);
   document.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => {
     if (b.dataset.r === 'RECHAZAR' && !confirm('¿No aceptar el cambio? Soporte decidirá si atiende lo que pediste.')) return;
@@ -125,6 +125,7 @@ function descargarTarifario() {
   const ws = XLSX.utils.aoa_to_sheet([COLS_TAR, ...TARIFARIO.map(t => [t.compania, t.cliente, t.servicio, t.regional, Number(t.tarifa), t.costo == null ? '' : Number(t.costo)])]);
   ws['!cols'] = [{ wch: 26 }, { wch: 26 }, { wch: 52 }, { wch: 18 }, { wch: 14 }, { wch: 14 }];
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'TARIFARIO');
+  if (GENERALES.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['TIPO DE SERVICIO'], ...GENERALES.map(g => [g])]), 'GENERAL');
   XLSX.writeFile(wb, TARIFARIO.length ? `Tarifario Soporte ${fechaISO(Date.now())}.xlsx` : 'Plantilla tarifario Soporte.xlsx');
 }
 // Acepta «$ 69.500», 69500 o vacío
@@ -159,8 +160,9 @@ async function vEmpresas() {
       <div class="bar" style="justify-content:flex-start;margin-top:8px"><button class="btn" data-copiar="${esc(general)}">Copiar enlace</button>
       <a class="btn sec" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Para solicitar servicios a Soporte Operativo: ' + general)}">Enviar por WhatsApp</a></div>
       <div id="em-lista"><p class="muted">Cargando…</p></div></div>
+    <div class="card"><h2>Servicios generales (${GENERALES.length})</h2><p class="muted">Los puede pedir cualquier cliente que no los tenga; el Gerente les pone tarifa. Salen de la hoja GENERAL.</p>${GENERALES.map(g => `<span class="chip">${esc(g)}</span>`).join(' ')}</div>
     <div class="card"><h2>Tarifario vigente (${TARIFARIO.length})</h2><div class="tw"><table><thead><tr><th>Compañía</th><th>Cliente</th><th>Tipo de servicio</th><th>Regional</th><th class="num">Tarifa</th><th class="num">Costo</th></tr></thead><tbody>
-      ${TARIFARIO.map(t => `<tr><td>${esc(t.compania)}</td><td>${esc(t.cliente)}</td><td>${esc(t.servicio)}</td><td>${esc(t.regional)}</td><td class="num">${cop(t.tarifa)}</td><td class="num">${t.costo == null ? '—' : cop(t.costo)}</td></tr>`).join('')
+      ${TARIFARIO.map(t => `<tr><td>${esc(t.compania)}</td><td>${esc(t.cliente)}</td><td>${esc(t.servicio)}${t.origen === 'cotizada' ? ' <span class="pill">Cotizada</span>' : ''}</td><td>${esc(t.regional)}</td><td class="num">${cop(t.tarifa)}</td><td class="num">${t.costo == null ? '—' : cop(t.costo)}</td></tr>`).join('')
         || '<tr><td colspan="6" class="muted">Aún no se ha cargado. Si ya lo cargaste, falta ejecutar en Supabase la actualización 22.</td></tr>'}</tbody></table></div></div>`;
   enlazarImagenes();   // botón «Copiar enlace»
   $('#em-plantilla').onclick = descargarTarifario;
@@ -173,11 +175,13 @@ async function vEmpresas() {
       if (r.error) return mal(r.error);
       if (!r.rows.length || r.rows.length > 5000) return mal('El archivo debe tener entre 1 y 5000 filas.');
       cargaTar = r.rows;
+      const hg = wb.SheetNames.find(n => llave(n) === 'GENERAL');
+      const generales = hg ? XLSX.utils.sheet_to_json(wb.Sheets[hg], { header: 1, defval: '' }).map(f => String(f[0] ?? '').trim()).filter(x => x && !llave(x).startsWith('TIPO DE SE')) : [];
       const sinCosto = cargaTar.filter(x => x.costo === '').length, comp = [...new Set(cargaTar.map(x => llave(x.compania)))];
-      $('#em-res').innerHTML = `<div class="info">${cargaTar.length} tarifa(s) de ${comp.length} compañía(s): ${esc(comp.join(', '))}.${sinCosto ? `<br>⚠️ ${sinCosto} sin costo: el personal quedará sin valor de pago en esos servicios.` : ''}</div><button class="btn" id="em-ok" style="margin-top:8px">Cargar tarifario</button>`;
+      $('#em-res').innerHTML = `<div class="info">${cargaTar.length} tarifa(s) de ${comp.length} compañía(s): ${esc(comp.join(', '))}.${generales.length ? ` Más ${generales.length} servicio(s) generales.` : ''}${sinCosto ? `<br>⚠️ ${sinCosto} sin costo: el personal quedará sin valor de pago en esos servicios.` : ''}</div><button class="btn" id="em-ok" style="margin-top:8px">Cargar tarifario</button>`;
       $('#em-ok').onclick = async () => {
         $('#em-ok').disabled = true;
-        const err = await intentar(async () => { await rpcTar('tarifario_cargar', { p: cargaTar }); await sincronizar().catch(() => {}); });
+        const err = await intentar(async () => { await rpcTar('tarifario_cargar', { p: cargaTar }); if (generales.length) await rpcTar('generales_cargar', { p: generales }); await sincronizar().catch(() => {}); });
         if (err) { $('#em-ok').disabled = false; return toast(err); }
         cargaTar = null; toast('Tarifario cargado'); vEmpresas();
       };
