@@ -164,11 +164,20 @@ async function vEmpresas() {
       <a class="btn sec" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Para solicitar servicios a Soporte Operativo: ' + general)}">Enviar por WhatsApp</a></div>
       <div id="em-lista"><p class="muted">Cargando…</p></div></div>
     <div class="card"><h2>Servicios generales (${GENERALES.length})</h2><p class="muted">Los puede pedir cualquier cliente que no los tenga; el Gerente les pone tarifa. Salen de la hoja GENERAL.</p>${GENERALES.map(g => `<span class="chip">${esc(g)}</span>`).join(' ')}</div>
-    <div class="card"><h2>Tarifario vigente (${TARIFARIO.length})</h2><div class="tw"><table><thead><tr><th>Compañía</th><th>Cliente</th><th>Tipo de servicio</th><th>Regional</th><th class="num">Tarifa</th><th class="num">Costo</th></tr></thead><tbody>
-      ${TARIFARIO.map(t => `<tr><td>${esc(t.compania)}</td><td>${esc(t.cliente)}</td><td>${esc(t.servicio)}${t.origen === 'cotizada' ? ' <span class="pill">Cotizada</span>' : ''}</td><td>${esc(t.regional)}</td><td class="num">${cop(t.tarifa)}</td><td class="num">${t.costo == null ? '—' : cop(t.costo)}</td></tr>`).join('')
-        || '<tr><td colspan="6" class="muted">Aún no se ha cargado. Si ya lo cargaste, falta ejecutar en Supabase la actualización 22.</td></tr>'}</tbody></table></div></div>`;
+    <div class="card"><h2>Tarifario vigente (${TARIFARIO.length})</h2><div class="tw"><table><thead><tr><th>Compañía</th><th>Cliente</th><th>Tipo de servicio</th><th>Regional</th><th class="num">Tarifa</th><th class="num">Costo</th><th>Acciones</th></tr></thead><tbody>
+      ${TARIFARIO.map(t => `<tr><td>${esc(t.compania)}</td><td>${esc(t.cliente)}</td><td>${esc(t.servicio)}${t.origen === 'cotizada' ? ' <span class="pill">Cotizada</span>' : ''}</td><td>${esc(t.regional)}</td><td class="num">${cop(t.tarifa)}</td><td class="num">${t.costo == null ? '—' : cop(t.costo)}</td><td><button class="btn sec" data-editar="${t.id}">Modificar</button> <button class="btn sec danger" data-quitar-tar="${t.id}">Eliminar</button></td></tr>`).join('')
+        || '<tr><td colspan="7" class="muted">Aún no se ha cargado. Si ya lo cargaste, falta ejecutar en Supabase la actualización 22.</td></tr>'}</tbody></table></div></div>`;
   enlazarImagenes();   // botón «Copiar enlace»
   $('#em-plantilla').onclick = descargarTarifario;
+  document.querySelectorAll('[data-editar]').forEach(b => b.onclick = () => ventanaTarifa(b.dataset.editar));
+  document.querySelectorAll('[data-quitar-tar]').forEach(b => b.onclick = async () => {
+    const t = TARIFARIO.find(x => String(x.id) === b.dataset.quitarTar);
+    if (!t) return toast('Falta ejecutar en Supabase la actualización 25 (modificar tarifas).');
+    if (!confirm(`¿Eliminar la tarifa de ${t.compania} · ${t.cliente}?\n${t.servicio} (${t.regional}) ${cop(t.tarifa)}`)) return;
+    const err = await intentar(async () => { await rpcTar('tarifa_borrar', { p_id: t.id }); await sincronizar().catch(() => {}); });
+    if (err) return toast(err);
+    toast('Tarifa eliminada'); vEmpresas();
+  });
   $('#em-file').onchange = async ev => {
     const file = ev.target.files[0]; if (!file) return;
     const mal = m => { cargaTar = null; $('#em-res').innerHTML = `<div class="warn">${m}</div>`; };
@@ -220,8 +229,29 @@ async function vEmpresas() {
     vEmpresas();
   });
 }
+function ventanaTarifa(id) {
+  const t = TARIFARIO.find(x => String(x.id) === id);
+  if (!t) return toast('Falta ejecutar en Supabase la actualización 25 (modificar tarifas).');
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = `<form class="card" style="width:100%;max-width:440px;margin:auto"><h1>Modificar tarifa</h1>
+    <p class="muted">${esc(t.compania)} · ${esc(t.cliente)}<br>${esc(t.servicio)} · ${esc(t.regional)}</p>
+    <label>Tarifa por auxiliar $ *</label><input id="tm-t" type="number" min="0" step="any" inputmode="numeric" value="${Number(t.tarifa)}" required>
+    <label>Costo (pago al personal) $</label><input id="tm-c" type="number" min="0" step="any" inputmode="numeric" value="${t.costo == null ? '' : Number(t.costo)}">
+    <div class="err" id="tm-err"></div>
+    <div class="bar" style="margin-top:10px"><button type="button" class="btn sec" id="tm-x">Cancelar</button><button class="btn" id="tm-ok">Guardar</button></div></form>`;
+  document.body.appendChild(m);
+  m.querySelector('#tm-x').onclick = () => m.remove();
+  m.querySelector('form').onsubmit = async e => {
+    e.preventDefault();
+    const b = m.querySelector('#tm-ok'); b.disabled = true;
+    const c = m.querySelector('#tm-c').value;
+    const err = await intentar(async () => { await rpcTar('tarifa_guardar', { p_id: t.id, p_tarifa: Number(m.querySelector('#tm-t').value), p_costo: c === '' ? null : Number(c) }); await sincronizar().catch(() => {}); });
+    if (err) { b.disabled = false; return m.querySelector('#tm-err').textContent = err; }
+    m.remove(); toast('Tarifa actualizada'); vEmpresas();
+  };
+}
 async function rpcTar(nombre, args) {
   const r = await sb.rpc(nombre, args);
-  if (r.error && /could not find the function/i.test(r.error.message)) throw new Error('Falta ejecutar en Supabase la actualización 22 (tarifario y pagos).');
+  if (r.error && /could not find the function/i.test(r.error.message)) throw new Error('Falta ejecutar en Supabase la actualización ' + (/^tarifa_/.test(nombre) ? '25 (modificar tarifas).' : '22 (tarifario y pagos).'));
   return revisar(r);
 }
