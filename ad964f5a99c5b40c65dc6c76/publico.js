@@ -11,14 +11,32 @@ function cajaPublica(cuerpo) {
 }
 const avisoPublico = (titulo, texto) => cajaPublica(`<div class="card"><h1>${titulo}</h1><p class="muted">${texto}</p></div>`);
 
-async function pintarPublico(token) {
+// Enlace único: se escribe la empresa y desde 3 letras aparecen las que coinciden
+function pintarBuscarEmpresa() {
+  cajaPublica(`<div class="card"><h1>Solicitud de servicio</h1><p class="muted">Soporte Operativo</p>
+    <label>Empresa *</label><input id="p-emp" autocomplete="off" maxlength="80" placeholder="Escribe al menos 3 letras" autofocus>
+    <div id="p-sug" class="sugerencias"></div></div>`);
+  let turno = 0;
+  $('#p-emp').oninput = async () => {
+    const texto = $('#p-emp').value.trim(), mio = ++turno, caja = $('#p-sug');
+    if (texto.length < 3) return caja.innerHTML = '';
+    let r;
+    try { r = await rpcPublico('publico_buscar', { p_texto: texto }); } catch (e) { return caja.innerHTML = `<div class="warn">${esc(mensajeError(e))}</div>`; }
+    if (mio !== turno) return;   // ya se escribió algo más
+    caja.innerHTML = r.map(x => `<button type="button" data-token="${esc(x.token)}">${esc(x.nombre)}</button>`).join('')
+      || '<p class="muted">No encontramos esa empresa. Comunícate con Soporte Operativo.</p>';
+    caja.querySelectorAll('[data-token]').forEach(b => b.onclick = () => pintarPublico(b.dataset.token, true));
+  };
+}
+async function pintarPublico(token, desdeBuscador) {
   cajaPublica('<div class="card"><p class="muted">Cargando…</p></div>');
   let emp;
   try { emp = await rpcPublico('publico_empresa', { p_token: token }); } catch (e) { return avisoPublico('No se pudo cargar', esc(mensajeError(e))); }
   if (!emp) return avisoPublico('Enlace no disponible', 'Este enlace no existe o fue desactivado. Comunícate con Soporte Operativo.');
   const ciudades = [...new Set(emp.servicios.map(s => s.ciudad))], hoy = fechaISO(Date.now());
   const campo = (etiqueta, id, attrs = '', ancho = '') => `<div class="${ancho}"><label>${etiqueta}</label><input id="${id}" ${attrs}></div>`;
-  cajaPublica(`<form class="card" id="f-pub" novalidate><h1>Solicitud de servicio</h1><p class="muted">${esc(emp.nombre)} · Soporte Operativo</p>
+  cajaPublica(`<form class="card" id="f-pub" novalidate><h1>Solicitud de servicio</h1><p class="muted">Soporte Operativo</p>
+    <label>Empresa</label><div class="bar"><b style="font-size:16px">${esc(emp.nombre)}</b>${desdeBuscador ? '<button type="button" class="btn sec" id="p-otra">Cambiar</button>' : ''}</div>
     <div class="grid">
       ${campo('Tu nombre *', 'p-contacto', 'maxlength="120" autocomplete="name"')}${campo('Celular *', 'p-celular', 'type="tel" maxlength="20" autocomplete="tel"')}
       ${campo('Correo *', 'p-correo', 'type="email" maxlength="120" autocomplete="email"')}${campo('Cliente o sede <span class="muted">(opcional)</span>', 'p-cliente', 'maxlength="120"')}
@@ -36,6 +54,7 @@ async function pintarPublico(token) {
     </div>
     <input class="trampa" id="p-web" tabindex="-1" autocomplete="off" aria-hidden="true">
     <button class="btn full grande">Enviar solicitud</button><div class="err" id="p-err"></div></form>`);
+  if (desdeBuscador) $('#p-otra').onclick = pintarBuscarEmpresa;
   const v = id => $('#' + id).value.trim();
   const elegido = () => emp.servicios.find(s => s.ciudad === v('p-ciudad') && s.servicio === v('p-servicio'));
   const valor = () => {
@@ -107,10 +126,14 @@ function plantillaEmpresas() {
 async function vEmpresas() {
   if (!['admin', 'sop_coord'].includes(sesionActual().rol)) { vista = primeraVista(); return pintarApp(); }
   $('#main').innerHTML = `<div class="card"><h1>Empresas y tarifas</h1>
-    <p class="muted">Cada empresa tiene un enlace privado para pedir servicios sin usuario. Al cargar el archivo se <b>reemplazan las tarifas</b> de las empresas que incluya.</p>
+    <p class="muted">Comparte el <b>enlace único</b>: cada empresa escribe su nombre y pide sin usuario. Al cargar el archivo se <b>reemplazan las tarifas</b> de las empresas que incluya.</p>
+    <div class="info" style="word-break:break-all">${esc(urlBase() + '?solicitar')}</div>
+    <div class="bar" style="justify-content:flex-start;margin-top:8px"><button class="btn" data-copiar="${esc(urlBase() + '?solicitar')}">Copiar enlace único</button>
+      <a class="btn sec" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Para solicitar servicios a Soporte Operativo: ' + urlBase() + '?solicitar')}">Enviar por WhatsApp</a></div>
     <div class="bar" style="justify-content:flex-start;margin-top:12px"><button class="btn sec" id="em-plantilla">1. Descargar plantilla</button>
       <label style="margin:0">2. Subirla llena</label><input id="em-file" type="file" accept=".xlsx,.xls,.csv" style="max-width:340px"></div>
     <div id="em-res" style="margin-top:10px"></div></div><div class="card"><div id="em-lista"><p class="muted">Cargando…</p></div></div>`;
+  enlazarImagenes();
   $('#em-plantilla').onclick = plantillaEmpresas;
   $('#em-file').onchange = async ev => {
     const file = ev.target.files[0]; if (!file) return;

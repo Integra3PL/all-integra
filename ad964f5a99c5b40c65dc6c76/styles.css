@@ -242,3 +242,4 @@ tr[hidden]{display:none !important}
 .nav[data-v="empresas"]::before{content:'🤝'}
 .publico{max-width:720px;margin:0 auto;padding:16px}.publico .logo-box.sos-logo{margin:0 auto 12px}.trampa{position:absolute;left:-9999px}
 .empresa{padding:14px 0;border-bottom:1px solid var(--line)}.empresa details{margin-top:8px}.empresa summary{cursor:pointer;font-weight:700}
+.sugerencias{display:flex;flex-direction:column;gap:6px;margin-top:8px}.sugerencias button{font:inherit;font-weight:700;text-align:left;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--accent-soft);color:var(--ink);cursor:pointer}

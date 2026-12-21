@@ -42,6 +42,7 @@ async function boot() {
   const aux = new URLSearchParams(location.search).get('a');
   if (aux) return pintarAuxiliar(aux);
   const q = new URLSearchParams(location.search);
+  if (q.has('solicitar')) return pintarBuscarEmpresa();
   if (q.get('e')) return pintarPublico(q.get('e'));
   if (q.get('s')) return pintarEstadoPublico(q.get('s'));
   try {
