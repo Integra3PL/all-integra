@@ -677,7 +677,9 @@ function vMis() {
       || '<div class="card"><p class="muted" style="margin:0">No tienes servicios asignados por ahora.</p></div>'}`;
   const archivos = {};
   document.querySelectorAll('[data-tomar]').forEach(b => { const id = b.dataset.tomar, inp = $('#mf-' + id);
-    const lista = f => { if (!f) return; archivos[id] = f; $('#me-' + id).textContent = '';
+    const lista = async original => { if (!original) return; let f;
+      try { f = await marcarFoto(original, (db.mias || []).find(o => String(o.id) === id)?.cliente); } catch (e) { return $('#me-' + id).textContent = 'No se pudo leer la foto. Tómala de nuevo.'; }
+      archivos[id] = f; $('#me-' + id).textContent = '';
       $('#mp-' + id).innerHTML = `<img class="prev-img" style="margin-top:12px;border-radius:12px;max-height:340px" src="${URL.createObjectURL(f)}" alt="Tu foto">`;
       document.querySelector(`[data-enviar="${id}"]`).hidden = false; };
     b.onclick = () => abrirCamara(inp, lista);
@@ -743,8 +745,9 @@ async function pintarAuxiliar(token) {
       <button class="btn full grande" id="a-tomar">📷 Tomar selfie</button>
       <button class="btn full" id="a-enviar" hidden>Enviar esta foto</button>`);
     let archivo = null;
-    const lista = f => {
-      if (!f) return; archivo = f;
+    const lista = async original => {
+      if (!original) return;
+      try { archivo = await marcarFoto(original, info.cliente); } catch (e) { return $('#a-err').textContent = 'No se pudo leer la foto. Tómala de nuevo.'; }
       $('#a-err').textContent = '';
       $('#a-prev').innerHTML = `<img class="prev-img" style="margin-top:12px;border-radius:12px;max-height:340px" src="${URL.createObjectURL(archivo)}" alt="Tu selfie">`;
       $('#a-enviar').hidden = false; $('#a-tomar').textContent = '📷 Tomar otra';

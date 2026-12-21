@@ -35,3 +35,20 @@ async function abrirCamara(respaldo, alTomar) {
   };
   await encender();
 }
+
+// Marca de agua de la selfie: cliente, fecha y hora en que se tomó. Queda dibujada en la imagen que se guarda.
+async function marcarFoto(file, cliente) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+  const g = cv.getContext('2d');
+  g.drawImage(bmp, 0, 0, cv.width, cv.height);
+  const cuando = new Date(file.lastModified || Date.now()), dos = n => String(n).padStart(2, '0');
+  const lineas = [String(cliente || '').trim(), `${dos(cuando.getDate())}/${dos(cuando.getMonth() + 1)}/${cuando.getFullYear()}  ${dos(cuando.getHours())}:${dos(cuando.getMinutes())}:${dos(cuando.getSeconds())}`].filter(Boolean);
+  const margen = Math.round(cv.width * .03), letra = Math.max(14, Math.round(cv.width * .045)), alto = Math.round(letra * 1.35), banda = alto * lineas.length + margen;
+  g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, cv.height - banda, cv.width, banda);
+  g.fillStyle = '#fff'; g.textBaseline = 'middle';
+  lineas.forEach((t, i) => { g.font = `700 ${letra}px system-ui, sans-serif`; g.fillText(t, margen, cv.height - banda + margen / 2 + alto * (i + .5), cv.width - margen * 2); });
+  const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .85));
+  return new File([blob], 'selfie.jpg', { type: 'image/jpeg', lastModified: cuando.getTime() });
+}
