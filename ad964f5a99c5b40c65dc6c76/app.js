@@ -72,8 +72,7 @@ function pintarContadores() {
   poner('sop', 'Solicitudes de Soporte', db.solicitudes.filter(enSoporte).length);
   poner('camb', 'Respuestas de Soporte', cambiosMios().length);
   poner('asig', 'Asignar personal', db.solicitudes.filter(faltaAsignar).length);
-  poner('seg', 'Seguimiento', alertasSop().length);
-  poner('fotos', 'Aprobar fotos', fotosPendientes().length);
+  poner('seg', 'Seguimiento', alertasSop().length + fotosPendientes().length);
   poner('aprob', 'Por aprobar', solicitudesVisibles().filter(s => s.confirmacion && !s.aprobacion && activa(s)).length);
 }
 async function actualizarSolo() {
@@ -87,7 +86,7 @@ async function actualizarSolo() {
     if (sesionActual().rol !== rol) return pintarApp();
     pintarContadores();
     if (datosEnPantalla() !== antes) porPintar = true;
-    const soloLectura = ['fotos', 'inicio', 'lista', 'aprob', 'accesos', 'sop', 'camb', 'seg', 'mis'].includes(vista) || (vista === 'ext' && !externas) || (vista === 'conf' && !confId);
+    const soloLectura = ['inicio', 'lista', 'aprob', 'accesos', 'sop', 'camb', 'seg', 'mis'].includes(vista) || (vista === 'ext' && !externas) || (vista === 'conf' && !confId);
     const enUso = document.querySelector('.modal') || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName);
     if (porPintar && soloLectura && !enUso) {
       const y = window.scrollY, x = $('.tw')?.scrollLeft;
@@ -141,9 +140,9 @@ function pintarApp() {
   const admin = u.rol === 'admin';
   document.body.classList.toggle('sos', esSop());
   const pend = solicitudesVisibles().filter(s => !s.confirmacion && activa(s) && habilitada(s)).length;
-  const nSop = db.solicitudes.filter(enSoporte).length, nCamb = cambiosMios().length, nAsig = db.solicitudes.filter(faltaAsignar).length, nSeg = alertasSop().length;
+  const nSop = db.solicitudes.filter(enSoporte).length, nCamb = cambiosMios().length, nAsig = db.solicitudes.filter(faltaAsignar).length, nSeg = alertasSop().length + fotosPendientes().length;
   const itemsCoord = [['sop', 'Solicitudes de Soporte' + (nSop ? ` (${nSop})` : '')]];
-  const itemsOps = [['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')], ['fotos', 'Aprobar fotos' + (fotosPendientes().length ? ` (${fotosPendientes().length})` : '')], ['pers', 'Personal operativo'], ['ext', 'Otros clientes']];
+  const itemsOps = [['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')], ['pers', 'Personal operativo'], ['ext', 'Otros clientes']];
   const porAprobar = solicitudesVisibles().filter(s => s.confirmacion && !s.aprobacion && activa(s)).length;
   const items = u.rol === 'sop_coord' ? [...itemsCoord, ...itemsOps, ['lista', 'Solicitudes']] : u.rol === 'sop_ops' ? [...itemsCoord, ...itemsOps] : u.rol === 'sop_campo' ? [['mis', 'Mis servicios']] : [...(puedeCrear() ? [['nueva', 'Nueva solicitud'], ['masiva', 'Carga masiva']] : []),
     ...(puedeConfirmar() ? [['conf', 'Confirmaciones' + (pend ? ` (${pend})` : '')]] : []),
@@ -164,7 +163,7 @@ function pintarApp() {
   document.querySelectorAll('.nav').forEach(b => b.onclick = () => irA(b.dataset.v));
   $('#mi-clave').onclick = ventanaClave;
   $('#salir').onclick = async () => { await cerrarSesion(); boot(); };
-  ({ nueva: vNueva, masiva: vMasiva, conf: vConf, sop: vSop, asig: vAsig, seg: vSeg, pers: vPers, mis: vMis, camb: vCamb, aprob: vAprob, lista: vLista, docsol: vDocSol, usuarios: vUsuarios, accesos: vAccesos, ext: vExt, inicio: vInicio, fotos: vFotos })[vista]();
+  ({ nueva: vNueva, masiva: vMasiva, conf: vConf, sop: vSop, asig: vAsig, seg: vSeg, pers: vPers, mis: vMis, camb: vCamb, aprob: vAprob, lista: vLista, docsol: vDocSol, usuarios: vUsuarios, accesos: vAccesos, ext: vExt, inicio: vInicio })[vista]();
 }
 
 // ---------- Cambiar mi clave ----------
@@ -698,7 +697,7 @@ function vMis() {
 function vSeg() {
   if (!esOpsSop()) { vista = 'nueva'; return vNueva(); }
   const ahora = Date.now(), act = alertasSop(ahora);
-  const lista = db.solicitudes.filter(s => aceptadaSop(s) && !s.aprobacion && !cerradaExt(s) && faseSeg(s, ahora).fase !== 'PASADA')
+  const lista = db.solicitudes.filter(s => conFotoPendiente(s) || (aceptadaSop(s) && !s.aprobacion && !cerradaExt(s) && faseSeg(s, ahora).fase !== 'PASADA'))
     .sort((a, b) => (fechaServ(a)?.getTime() || 0) - (fechaServ(b)?.getTime() || 0));
   const col = { OK: 'ok', DOS_HORAS: 'aviso', HORA: 'alerta' }, txt = { OK: 'En tiempo', DOS_HORAS: 'Seguimiento 2 h antes', HORA: 'Hora del servicio' };
   const hecho = (s, t) => s.seguimiento?.[t] ? `<span class="muted">✅ ${fechaHora(s.seguimiento[t].at)} · ${esc(s.seguimiento[t].usuarioNombre)}${s.seguimiento[t].nota ? ' · ' + esc(s.seguimiento[t].nota) : ''}</span>` : '';
@@ -711,12 +710,12 @@ function vSeg() {
         <span class="muted"> ${esc(f.texto)}</span></div><div><b>${esc(s.fechaServicio)} ${esc(s.horaServicio)}</b></div></div>
         ${pasos(s)}<p style="margin:6px 0"><b>${esc(s.servicio)}</b> <span class="muted">${esc(s.cliente)} · ${esc(s.ciudad)} · ${esc(s.lugar || '')}</span></p>
         <p style="margin:4px 0">Personal: <b>${ps.length} de ${n}</b>${personalCompleto(s) ? '' : ' <span class="pill alerta">Falta asignar</span>'} · Selfies: <b>${conSelfie} de ${n}</b></p>
-        ${ps.length ? `<div class="chips">${ps.map(p => `<span class="chip ${p.selfie ? 'si' : 'no'}">${textoFoto(p).split(' ')[0]} ${esc(p.nombre)}${p.selfie ? ` <button class="btn sec" data-selfie="${esc(p.selfie.ruta)}" data-t="${esc(p.nombre)}">ver</button>` : ` · <a href="tel:${esc(p.celular)}">${esc(p.celular)}</a>`}</span>`).join('')}</div>` : ''}
+        ${ps.length ? `<div class="pers">${ps.map(p => personaSeg(s, p)).join('')}</div>` : ''}
         <div class="bar" style="justify-content:flex-start;margin-top:8px;gap:10px;flex-wrap:wrap">
           ${s.seguimiento?.DOS_HORAS ? hecho(s, 'DOS_HORAS') : `<button class="btn ${pdos ? '' : 'sec'}" data-seg="DOS_HORAS" data-id="${s.id}">Registrar seguimiento 2 h antes</button>`}
           ${s.seguimiento?.HORA ? hecho(s, 'HORA') : `<button class="btn ${phora ? '' : 'sec'}" data-seg="HORA" data-id="${s.id}">Registrar seguimiento a la hora</button>`}</div></div>`; }).join('')
       || '<div class="card"><p class="muted" style="margin:0">No hay órdenes aceptadas por seguir.</p></div>'}`;
-  enlazarImagenes();
+  enlazarImagenes(); enlazarFotos();
   document.querySelectorAll('[data-seg]').forEach(b => b.onclick = async () => {
     const nota = prompt('Seguimiento de ' + b.dataset.id + (b.dataset.seg === 'DOS_HORAS' ? ' (2 horas antes)' : ' (a la hora)') + '.\nNota (opcional) — Aceptar para registrar:');
     if (nota === null) return;

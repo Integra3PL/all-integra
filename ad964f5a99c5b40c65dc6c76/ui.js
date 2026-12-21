@@ -28,7 +28,7 @@ function vInicio() {
     t('asig', 'Sin personal', db.solicitudes.filter(faltaAsignar).length, 'Órdenes por asignar', 'aviso');
     t('seg', 'Alertas', alertasSop().length, 'Seguimientos pendientes', 'alerta');
     t('seg', 'Sin foto hoy', db.solicitudes.filter(s => aceptadaSop(s) && !s.confirmacion && s.fechaServicio <= hoy && personalCompleto(s) && s.personal.some(p => !p.selfie || estadoRev(p.selfie) === 'RECHAZADA')).length, 'Falta la foto o fue rechazada', 'alerta');
-    t('fotos', 'Fotos por aprobar', fotosPendientes().length, 'Enviadas por el personal', 'aviso');
+    t('seg', 'Fotos por aprobar', fotosPendientes().length, 'Enviadas por el personal', 'aviso');
     t('ext', 'Otros clientes', db.solicitudes.filter(s => s.externo && !s.confirmacion && activa(s)).length, 'Servicios sin cerrar');
   }
   const orden = (a, b) => (a.fechaServicio + a.horaServicio).localeCompare(b.fechaServicio + b.horaServicio);
@@ -51,7 +51,7 @@ const PRINCIPALES = {
   lista: ['N.º', 'Estado', 'Cliente', 'Tipo de servicio', 'Aux.', 'Servicio para', 'Total pedido', 'Confirmación', 'Acciones'],
   ext: ['N.º', 'Estado', 'Empresa', 'Cliente', 'Tipo de servicio', 'Para cuándo', 'Aux.', 'Cierre', 'Acciones']
 };
-const CON_BUSCADOR = ['lista', 'ext', 'sop', 'pers', 'fotos', 'camb', 'usuarios', 'accesos'];
+const CON_BUSCADOR = ['lista', 'ext', 'sop', 'pers', 'camb', 'usuarios', 'accesos'];
 const memoria = {};   // lo escrito, el filtro y las filas abiertas sobreviven a la actualización automática
 
 function mejorarTabla(tabla) {
