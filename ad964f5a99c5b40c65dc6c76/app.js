@@ -628,11 +628,16 @@ function vPers() {
       <div><label>Celular</label><input id="pe-cel" inputmode="tel" maxlength="15" required></div>
       <div><label>Clave inicial (mín. 6)</label><input id="pe-clave" type="text" minlength="6" required></div>
       <div class="full"><button class="btn">Crear persona</button><div class="err" id="err"></div></div></form>
+    <h2 style="margin:18px 0 6px;font-size:15px">Carga masiva de personal</h2>
+    <div class="bar" style="justify-content:flex-start"><button class="btn sec" id="p-plantilla">1. Descargar plantilla</button>
+      <label style="margin:0">2. Subirla llena</label><input id="p-file" type="file" accept=".xlsx,.xls,.csv" style="max-width:340px"></div>
+    <div id="p-res" style="margin-top:10px"></div>
     <div class="tw" style="margin-top:12px"><table><thead><tr><th>Nombre</th><th>Cédula (usuario)</th><th>Celular</th><th>Creado</th><th>Estado</th><th></th></tr></thead><tbody>
     ${gente.map(u => `<tr><td>${esc(u.nombre)}</td><td>${esc(u.cedula || '')}</td><td>${esc(u.celular || '')}</td><td>${fechaHora(u.creado)}</td>
       <td><span class="pill ${u.activo ? '' : 'off'}">${u.activo ? 'Activo' : 'Desactivado'}</span></td>
       <td><button class="btn sec" data-pt="${u.id}">${u.activo ? 'Desactivar' : 'Activar'}</button> <button class="btn sec" data-pr="${u.id}">Restablecer clave</button></td></tr>`).join('')
       || '<tr><td colspan="6" class="muted">Aún no hay personal operativo.</td></tr>'}</tbody></table></div></div>`;
+  enlazarCargaPersonal();
   $('#f-pers').onsubmit = async e => {
     e.preventDefault();
     const err = await crearPersonal({ nombre: $('#pe-nombre').value, cedula: $('#pe-ced').value, celular: $('#pe-cel').value, clave: $('#pe-clave').value });

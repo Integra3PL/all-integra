@@ -173,6 +173,10 @@ async function cerrarExterno(id, { llegaron, observaciones, archivo }) {
   });
 }
 
+function cargarPersonal(lista) {
+  return intentar(async () => { await rpcExt('crear_personal_masivo', { p: lista }); await sincronizar().catch(() => {}); });
+}
+
 // ---------- Soportes (fotos/documentos) en almacenamiento privado ----------
 const BUCKET = 'soportes';
 async function leerArchivo(id) {
