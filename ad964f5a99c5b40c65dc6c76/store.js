@@ -41,7 +41,17 @@ async function sincronizar() {
     campo ? sb.rpc('mis_ordenes').then(revisar) : []
   ]);
   db = { solicitudes: sols.map(r => r.datos), usuarios: usus.map(aUsuario).reverse(), accesos: accs, mias: mias || [] };
+  await cargarTarifas();
 }
+// Tarifario y pagos al personal. Si aún no se ha ejecutado la actualización 22 quedan vacíos.
+async function cargarTarifas() {
+  const campo = yo?.rol === 'sop_campo', soporte = ['admin', 'sop_coord', 'sop_ops'].includes(yo?.rol);
+  const t = yo && !campo ? await sb.rpc('tarifario_leer') : null;
+  TARIFARIO = Array.isArray(t?.data) ? t.data : [];
+  const g = soporte ? await sb.from('pagos').select('*').order('solicitud_id', { ascending: false }).limit(1000) : null;
+  db.pagos = Array.isArray(g?.data) ? g.data : [];
+}
+const pagoDe = (id, uid) => (db.pagos || []).find(g => g.solicitud_id === id && g.uid === uid)?.valor;
 async function hayUsuarios() { return revisar(await sb.rpc('hay_usuarios')); }
 const sesionActual = () => yo;
 
@@ -134,10 +144,11 @@ function iniciarSesion(entrada, clave) {
 async function cerrarSesion() { await sb.auth.signOut({ scope: 'local' }); yo = null; db = { usuarios: [], solicitudes: [], accesos: [], mias: [] }; }
 
 function datosSolicitud({ compania, ciudad, cliente, proveedor, servicio, numAux, fecha, hora, tipoRef, vehiculo, referencia, lugar, manifiesto, observaciones }) {
-  const s = serviciosPara(proveedor, ciudad).find(x => x.servicio === servicio);
+  const s = serviciosPara(proveedor, ciudad, compania, cliente).find(x => x.servicio === servicio);
   return {
     compania, ciudad, cliente, proveedor, servicio,
     numAux: Number(numAux), fechaServicio: fecha, horaServicio: hora, tipoRef, vehiculo: tipoRef === 'PLACA' ? vehiculo || '' : '', referencia, lugar: (lugar || '').trim(), manifiesto: manifiesto || '', observaciones,
+    clienteTarifa: s?.clienteTarifa || '',
     tarifa: s ? s.tarifa : null,
     total: s ? s.tarifa * Number(numAux) : null
   };

@@ -128,8 +128,23 @@ const CATALOGO = [
 ];
 
 // Servicios que corresponden a (proveedor, ciudad)
-function serviciosPara(prov, ciudad) {
+// Tarifario de Soporte cargado por el Gerente (Compañía · Cliente · Tipo de servicio · Regional). Llega del servidor.
+let TARIFARIO = [];
+const llave = v => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
+const tarifarioDe = compania => TARIFARIO.filter(t => llave(t.compania) === llave(compania));
+const usaTarifario = (prov, compania) => prov === 'SOPORTE OPERATIVO' && tarifarioDe(compania).length > 0;
+const ciudadesPara = (prov, compania) => usaTarifario(prov, compania) ? [...new Set(tarifarioDe(compania).map(t => t.regional))].sort() : CIUDADES;
+// Clientes de Integra y Orion: los de siempre más los que vengan en el tarifario
+const clientesTodos = () => [...new Set([...CLIENTES, ...TARIFARIO.filter(t => /^(INTEGRA|ORION)/.test(llave(t.compania))).map(t => t.cliente)])];
+function serviciosPara(prov, ciudad, compania, cliente) {
   if (!prov || !ciudad) return [];
+  if (usaTarifario(prov, compania)) {   // la tarifa propia del cliente manda; si no tiene, la general de la compañía
+    const mapa = new Map();
+    for (const general of [true, false]) tarifarioDe(compania)
+      .filter(t => t.regional === ciudad && llave(t.cliente) === llave(general ? compania : cliente))
+      .forEach(t => mapa.set(t.servicio, { prov, ciudad, servicio: t.servicio, tarifa: Number(t.tarifa), clienteTarifa: t.cliente }));
+    return [...mapa.values()];
+  }
   return CATALOGO.filter(s => s.prov === prov && (s.ciudad === null || s.ciudad === ciudad));
 }
 

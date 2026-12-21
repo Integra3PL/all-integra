@@ -22,7 +22,7 @@ function tablaAprobadasSop() {
   const puedeQuitar = ['admin', 'sop_coord'].includes(sesionActual().rol);
   return `<div class="card"><div class="tw"><table><thead><tr><th>N.º</th><th>Cliente</th><th>Subcliente</th><th>Ciudad</th><th>Servicio</th><th>Para cuándo</th><th>Personal</th><th>Seguimientos</th><th>Aprobó</th><th></th></tr></thead><tbody>
     ${lista.map(s => `<tr><td><b>${s.id}</b></td><td>${esc(clienteSop(s))}</td><td>${esc(s.cliente)}</td><td>${esc(s.ciudad)}</td><td>${esc(s.servicio)}</td><td>${esc(s.fechaServicio)} ${esc(s.horaServicio)}</td>
-      <td>${(s.personal || []).map(p => `${esc(p.nombre)}${p.selfie ? ` <button class="btn sec" data-selfie="${esc(p.selfie.ruta)}" data-t="${esc(p.nombre)}">foto</button>` : ''}`).join('<br>')}</td>
+      <td>${(s.personal || []).map(p => `${esc(p.nombre)}${pagoDe(s.id, p.uid) != null ? ' · ' + cop(pagoDe(s.id, p.uid)) : ''}${p.selfie ? ` <button class="btn sec" data-selfie="${esc(p.selfie.ruta)}" data-t="${esc(p.nombre)}">foto</button>` : ''}`).join('<br>')}</td>
       <td>${seguimientosDe(s).map(g => `<span class="muted">${fechaHora(g.at)}</span> ${esc(g.nota || 'Seguimiento registrado')}`).join('<br>')}</td>
       <td>${esc(s.aprobacionSoporte.usuarioNombre)}<br><span class="muted">${fechaHora(s.aprobacionSoporte.at)}</span></td>
       <td>${puedeQuitar && (s.externo || !s.confirmacion) ? `<button class="btn sec" data-quitar="${s.id}">Quitar aprobación</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="10" class="muted">Aún no hay órdenes de servicio aprobadas.</td></tr>'}</tbody></table></div></div>`;

@@ -33,13 +33,14 @@ async function pintarPublico(token, desdeBuscador) {
   let emp;
   try { emp = await rpcPublico('publico_empresa', { p_token: token }); } catch (e) { return avisoPublico('No se pudo cargar', esc(mensajeError(e))); }
   if (!emp) return avisoPublico('Enlace no disponible', 'Este enlace no existe o fue desactivado. Comunícate con Soporte Operativo.');
+  const tarCli = [...new Set(emp.servicios.map(s => s.cliente).filter(Boolean))];
   const ciudades = [...new Set(emp.servicios.map(s => s.ciudad))], hoy = fechaISO(Date.now());
   const campo = (etiqueta, id, attrs = '', ancho = '') => `<div class="${ancho}"><label>${etiqueta}</label><input id="${id}" ${attrs}></div>`;
   cajaPublica(`<form class="card" id="f-pub" novalidate><h1>Solicitud de servicio</h1><p class="muted">Soporte Operativo</p>
     <label>Empresa</label><div class="bar"><b style="font-size:16px">${esc(emp.nombre)}</b>${desdeBuscador ? '<button type="button" class="btn sec" id="p-otra">Cambiar</button>' : ''}</div>
     <div class="grid">
       ${campo('Tu nombre *', 'p-contacto', 'maxlength="120" autocomplete="name"')}${campo('Celular *', 'p-celular', 'type="tel" maxlength="20" autocomplete="tel"')}
-      ${campo('Correo *', 'p-correo', 'type="email" maxlength="120" autocomplete="email"')}${campo('Cliente o sede <span class="muted">(opcional)</span>', 'p-cliente', 'maxlength="120"')}
+      ${campo('Correo *', 'p-correo', 'type="email" maxlength="120" autocomplete="email"')}${tarCli.length > 1 ? `<div><label>Cliente *</label><select id="p-ctar">${opts(tarCli, '', 'Selecciona el cliente…')}</select></div>` : campo('Cliente o sede <span class="muted">(opcional)</span>', 'p-cliente', 'maxlength="120"')}
       <div><label>Ciudad *</label><select id="p-ciudad">${opts(ciudades, '', 'Selecciona la ciudad…')}</select></div>
       <div><label>Tipo de servicio *</label><select id="p-servicio" disabled></select></div>
       <div class="full" id="p-valor"></div>
@@ -56,26 +57,28 @@ async function pintarPublico(token, desdeBuscador) {
     <button class="btn full grande">Enviar solicitud</button><div class="err" id="p-err"></div></form>`);
   if (desdeBuscador) $('#p-otra').onclick = pintarBuscarEmpresa;
   const v = id => $('#' + id).value.trim();
-  const elegido = () => emp.servicios.find(s => s.ciudad === v('p-ciudad') && s.servicio === v('p-servicio'));
+  const delCliente = s => tarCli.length <= 1 || s.cliente === v('p-ctar');
+  const elegido = () => emp.servicios.find(s => delCliente(s) && s.ciudad === v('p-ciudad') && s.servicio === v('p-servicio'));
   const valor = () => {
     const s = elegido(), n = Number(v('p-num'));
     $('#p-valor').innerHTML = s && s.tarifa != null ? `<div class="info">Tarifa por auxiliar: <b>${cop(s.tarifa)}</b>${n >= 1 ? ` · Total (${n}): <b>${cop(s.tarifa * n)}</b>` : ''} <span class="muted">sin IVA</span></div>` : '';
   };
   $('#p-ciudad').onchange = () => {
-    const lista = emp.servicios.filter(s => s.ciudad === v('p-ciudad')).map(s => s.servicio);
+    const lista = [...new Set(emp.servicios.filter(s => delCliente(s) && s.ciudad === v('p-ciudad')).map(s => s.servicio))];
     $('#p-servicio').disabled = !lista.length;
     $('#p-servicio').innerHTML = opts(lista, lista.length === 1 ? lista[0] : '', 'Selecciona el servicio…');
     valor();
   };
+  if ($('#p-ctar')) $('#p-ctar').onchange = () => $('#p-ciudad').onchange();
   $('#p-servicio').onchange = valor; $('#p-num').oninput = valor;
   $('#p-tipo').onchange = () => { $('#p-veh-box').hidden = v('p-tipo') !== 'PLACA'; };
   $('#f-pub').onsubmit = async e => {
     e.preventDefault();
     if ($('#p-web').value) return;   // campo invisible: solo lo llenan programas automáticos
-    const d = { contacto: v('p-contacto'), celular: v('p-celular'), correo: v('p-correo'), cliente: v('p-cliente'), ciudad: v('p-ciudad'), servicio: v('p-servicio'),
+    const d = { contacto: v('p-contacto'), celular: v('p-celular'), correo: v('p-correo'), cliente: tarCli.length > 1 ? v('p-ctar') : v('p-cliente'), clienteTarifa: tarCli.length > 1 ? v('p-ctar') : '', ciudad: v('p-ciudad'), servicio: v('p-servicio'),
       numAux: v('p-num'), fecha: v('p-fecha'), hora: v('p-hora'), tipoRef: v('p-tipo'), vehiculo: v('p-tipo') === 'PLACA' ? v('p-veh') : '',
       referencia: v('p-tipo') === 'PLACA' ? v('p-ref').toUpperCase().replace(/[^A-Z0-9]/g, '') : v('p-ref'), lugar: v('p-lugar'), manifiesto: v('p-man'), observaciones: v('p-obs') };
-    const falta = ['contacto', 'celular', 'correo', 'ciudad', 'servicio', 'numAux', 'fecha', 'hora', 'tipoRef', 'referencia', 'lugar'].some(k => !d[k]) || (d.tipoRef === 'PLACA' && !d.vehiculo);
+    const falta = ['contacto', 'celular', 'correo', 'ciudad', 'servicio', 'numAux', 'fecha', 'hora', 'tipoRef', 'referencia', 'lugar'].some(k => !d[k]) || (d.tipoRef === 'PLACA' && !d.vehiculo) || (tarCli.length > 1 && !d.cliente);
     if (falta) return $('#p-err').textContent = 'Completa todos los campos marcados con *.';
     const boton = $('#f-pub button'); boton.disabled = true; $('#p-err').textContent = '';
     try {
@@ -115,87 +118,103 @@ async function pintarEstadoPublico(seg) {
   });
 }
 
-// ---------- Empresas y tarifas (Gerente y administrador) ----------
-const COLS_EMP = ['Empresa', 'Ciudad', 'Tipo de servicio', 'Tarifa por auxiliar'];
-let cargaEmp = null;
-function plantillaEmpresas() {
-  const ws = XLSX.utils.aoa_to_sheet([COLS_EMP]); ws['!cols'] = [{ wch: 36 }, { wch: 24 }, { wch: 52 }, { wch: 20 }];
-  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'TARIFAS');
-  XLSX.writeFile(wb, 'Plantilla empresas y tarifas - Soporte.xlsx');
+// ---------- Tarifario y empresas (Gerente y administrador) ----------
+const COLS_TAR = ['COMPAÑÍA', 'CLIENTE', 'TIPO DE SERVICIO', 'REGIONAL', 'TARIFA', 'COSTO'];
+let cargaTar = null;
+function descargarTarifario() {
+  const ws = XLSX.utils.aoa_to_sheet([COLS_TAR, ...TARIFARIO.map(t => [t.compania, t.cliente, t.servicio, t.regional, Number(t.tarifa), t.costo == null ? '' : Number(t.costo)])]);
+  ws['!cols'] = [{ wch: 26 }, { wch: 26 }, { wch: 52 }, { wch: 18 }, { wch: 14 }, { wch: 14 }];
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'TARIFARIO');
+  XLSX.writeFile(wb, TARIFARIO.length ? `Tarifario Soporte ${fechaISO(Date.now())}.xlsx` : 'Plantilla tarifario Soporte.xlsx');
+}
+// Acepta «$ 69.500», 69500 o vacío
+const aValor = v => typeof v === 'number' ? v : String(v).trim() === '' ? null : Number(String(v).replace(/[$\s.]/g, '').replace(',', '.'));
+function leerTarifario(filas) {
+  const h = filas.findIndex(f => f.some(c => llave(c).startsWith('COMPA')));
+  if (h < 0) return { error: 'No encuentro la fila de encabezados (COMPAÑÍA, CLIENTE, TIPO DE SERVICIO, REGIONAL, TARIFA, COSTO).' };
+  const col = nombre => filas[h].findIndex(c => llave(c).startsWith(nombre));
+  const i = { compania: col('COMPA'), cliente: col('CLIENTE'), servicio: col('TIPO'), regional: col('REGIONAL'), tarifa: col('TARIFA'), costo: col('COSTO') };
+  const falta = ['compania', 'cliente', 'servicio', 'regional', 'tarifa'].filter(k => i[k] < 0);
+  if (falta.length) return { error: 'Faltan columnas: ' + falta.join(', ') };
+  const rows = [], errores = [];
+  filas.slice(h + 1).forEach((f, n) => {
+    const t = k => String(f[i[k]] ?? '').replace(/\s+/g, ' ').trim();
+    if (!['compania', 'cliente', 'servicio', 'regional', 'tarifa'].some(k => t(k))) return;
+    const tarifa = aValor(f[i.tarifa] ?? ''), costo = i.costo < 0 ? null : aValor(f[i.costo] ?? '');
+    if (!t('compania') && !t('servicio')) return;   // filas de adorno
+    if (!t('compania') || !t('servicio') || !t('regional') || !(tarifa >= 0) || tarifa === null || (costo !== null && !(costo >= 0))) errores.push(`Fila ${h + n + 2}: faltan datos o un valor no es un número`);
+    else rows.push({ compania: t('compania'), cliente: t('cliente') || t('compania'), servicio: t('servicio'), regional: t('regional'), tarifa: String(tarifa), costo: costo === null ? '' : String(costo) });
+  });
+  return errores.length ? { error: 'No se cargó nada:<br>' + errores.slice(0, 15).map(esc).join('<br>') } : { rows };
 }
 async function vEmpresas() {
   if (!['admin', 'sop_coord'].includes(sesionActual().rol)) { vista = primeraVista(); return pintarApp(); }
-  $('#main').innerHTML = `<div class="card"><h1>Empresas y tarifas</h1>
-    <p class="muted">Comparte el <b>enlace único</b>: cada empresa escribe su nombre y pide sin usuario. Al cargar el archivo se <b>reemplazan las tarifas</b> de las empresas que incluya.</p>
-    <div class="info" style="word-break:break-all">${esc(urlBase() + '?solicitar')}</div>
-    <div class="bar" style="justify-content:flex-start;margin-top:8px"><button class="btn" data-copiar="${esc(urlBase() + '?solicitar')}">Copiar enlace único</button>
-      <a class="btn sec" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Para solicitar servicios a Soporte Operativo: ' + urlBase() + '?solicitar')}">Enviar por WhatsApp</a></div>
-    <div class="bar" style="justify-content:flex-start;margin-top:12px"><button class="btn sec" id="em-plantilla">1. Descargar plantilla</button>
-      <label style="margin:0">2. Subirla llena</label><input id="em-file" type="file" accept=".xlsx,.xls,.csv" style="max-width:340px"></div>
-    <div id="em-res" style="margin-top:10px"></div></div><div class="card"><div id="em-lista"><p class="muted">Cargando…</p></div></div>`;
-  enlazarImagenes();
-  $('#em-plantilla').onclick = plantillaEmpresas;
+  const general = urlBase() + '?solicitar';
+  $('#main').innerHTML = `<div class="card"><h1>Tarifas y empresas</h1>
+    <p class="muted">El tarifario define los servicios y valores de Integra, Orion y las demás empresas. El <b>costo</b> es lo que se le paga al personal. Al cargar se <b>reemplazan las tarifas</b> de las compañías que incluya el archivo.</p>
+    <div class="bar" style="justify-content:flex-start;margin-top:12px"><button class="btn sec" id="em-plantilla">1. Descargar ${TARIFARIO.length ? 'el tarifario actual' : 'la plantilla'}</button>
+      <label style="margin:0">2. Subirlo actualizado</label><input id="em-file" type="file" accept=".xlsx,.xls,.csv" style="max-width:340px"></div>
+    <div id="em-res" style="margin-top:10px"></div></div>
+    <div class="card"><h2>Enlace único para las empresas</h2><div class="info" style="word-break:break-all;margin-top:0">${esc(general)}</div>
+      <div class="bar" style="justify-content:flex-start;margin-top:8px"><button class="btn" data-copiar="${esc(general)}">Copiar enlace</button>
+      <a class="btn sec" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Para solicitar servicios a Soporte Operativo: ' + general)}">Enviar por WhatsApp</a></div>
+      <div id="em-lista"><p class="muted">Cargando…</p></div></div>
+    <div class="card"><h2>Tarifario vigente (${TARIFARIO.length})</h2><div class="tw"><table><thead><tr><th>Compañía</th><th>Cliente</th><th>Tipo de servicio</th><th>Regional</th><th class="num">Tarifa</th><th class="num">Costo</th></tr></thead><tbody>
+      ${TARIFARIO.map(t => `<tr><td>${esc(t.compania)}</td><td>${esc(t.cliente)}</td><td>${esc(t.servicio)}</td><td>${esc(t.regional)}</td><td class="num">${cop(t.tarifa)}</td><td class="num">${t.costo == null ? '—' : cop(t.costo)}</td></tr>`).join('')
+        || '<tr><td colspan="6" class="muted">Aún no se ha cargado. Si ya lo cargaste, falta ejecutar en Supabase la actualización 22.</td></tr>'}</tbody></table></div></div>`;
+  enlazarImagenes();   // botón «Copiar enlace»
+  $('#em-plantilla').onclick = descargarTarifario;
   $('#em-file').onchange = async ev => {
     const file = ev.target.files[0]; if (!file) return;
-    const mal = m => { cargaEmp = null; $('#em-res').innerHTML = `<div class="warn">${m}</div>`; };
+    const mal = m => { cargaTar = null; $('#em-res').innerHTML = `<div class="warn">${m}</div>`; };
     try {
       const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-      const filas = XLSX.utils.sheet_to_json(wb.Sheets['TARIFAS'] || wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
-      if (sinAcento(filas[0]?.[0]) !== 'EMPRESA') return mal('El archivo no es la plantilla. Descárgala en el paso 1.');
-      const datos = filas.slice(1).map((f, i) => ({ n: i + 2, f })).filter(x => x.f.slice(0, 4).some(c => String(c).trim() !== ''));
-      if (!datos.length || datos.length > 3000) return mal('El archivo debe tener entre 1 y 3000 filas.');
-      const filasOk = [], errores = [];
-      datos.forEach(({ n, f }) => {
-        const [empresa, ciudad, servicio] = [0, 1, 2].map(i => String(f[i] ?? '').trim());
-        const tarifa = typeof f[3] === 'number' ? f[3] : Number(String(f[3]).replace(/[$\s.]/g, '').replace(',', '.'));
-        if (!empresa || !ciudad || !servicio || String(f[3]).trim() === '' || !(tarifa >= 0)) errores.push(`Fila ${n}: faltan datos o la tarifa no es un número`);
-        else if (/^(INTEGRA|ORION)/.test(sinAcento(empresa))) errores.push(`Fila ${n}: Integra y Orion usan el flujo normal`);
-        else filasOk.push({ empresa, ciudad, servicio, tarifa: String(tarifa) });
-      });
-      if (errores.length) return mal('No se cargó nada:<br>' + errores.slice(0, 15).map(esc).join('<br>'));
-      cargaEmp = filasOk;
-      $('#em-res').innerHTML = `<div class="info">${filasOk.length} tarifa(s) de ${new Set(filasOk.map(x => sinAcento(x.empresa))).size} empresa(s).</div><button class="btn" id="em-ok" style="margin-top:8px">Cargar</button>`;
+      const r = leerTarifario(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' }));
+      if (r.error) return mal(r.error);
+      if (!r.rows.length || r.rows.length > 5000) return mal('El archivo debe tener entre 1 y 5000 filas.');
+      cargaTar = r.rows;
+      const sinCosto = cargaTar.filter(x => x.costo === '').length, comp = [...new Set(cargaTar.map(x => llave(x.compania)))];
+      $('#em-res').innerHTML = `<div class="info">${cargaTar.length} tarifa(s) de ${comp.length} compañía(s): ${esc(comp.join(', '))}.${sinCosto ? `<br>⚠️ ${sinCosto} sin costo: el personal quedará sin valor de pago en esos servicios.` : ''}</div><button class="btn" id="em-ok" style="margin-top:8px">Cargar tarifario</button>`;
       $('#em-ok').onclick = async () => {
         $('#em-ok').disabled = true;
-        const err = await intentar(async () => { await rpcPublico('empresas_cargar', { p: cargaEmp }); });
+        const err = await intentar(async () => { await rpcTar('tarifario_cargar', { p: cargaTar }); await sincronizar().catch(() => {}); });
         if (err) { $('#em-ok').disabled = false; return toast(err); }
-        cargaEmp = null; toast('Empresas y tarifas cargadas'); vEmpresas();
+        cargaTar = null; toast('Tarifario cargado'); vEmpresas();
       };
-    } catch (e) { mal('No se pudo leer el archivo. Usa la plantilla en formato .xlsx.'); }
+    } catch (e) { mal('No se pudo leer el archivo. Usa un .xlsx.'); }
   };
-  let empresas, tarifas;
-  try {
-    empresas = revisar(await sb.from('sop_empresas').select('*').order('nombre'));
-    tarifas = revisar(await sb.from('sop_tarifas').select('*').order('ciudad'));
-  } catch (e) { const l = $('#em-lista'); if (l) l.innerHTML = `<div class="warn">${/sop_empresas|schema cache/i.test(e.message) ? 'Falta ejecutar en Supabase la actualización 19 (formulario público).' : esc(mensajeError(e))}</div>`; return; }
+  let empresas;
+  try { empresas = revisar(await sb.from('sop_empresas').select('*').order('nombre')); }
+  catch (e) { const l = $('#em-lista'); if (l) l.innerHTML = `<div class="warn">${esc(mensajeError(e))}</div>`; return; }
   const lista = $('#em-lista'); if (!lista || vista !== 'empresas') return;
-  lista.innerHTML = empresas.map(e => { const t = tarifas.filter(x => x.empresa_id === e.id), url = urlBase() + '?e=' + e.token;
-    return `<div class="empresa"><div class="bar"><b style="font-size:16px">${esc(e.nombre)}</b><span class="pill ${e.activa ? 'ok' : 'off'}">${e.activa ? 'Enlace activo' : 'Desactivado'}</span></div>
-      <div class="muted" style="word-break:break-all;margin:6px 0">${esc(url)}</div>
-      <div class="bar" style="justify-content:flex-start"><button class="btn" data-copiar="${esc(url)}">Copiar enlace</button>
-        <a class="btn sec" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Para solicitar servicios a Soporte Operativo: ' + url)}">Enviar por WhatsApp</a>
+  lista.innerHTML = empresas.map(e => { const n = tarifarioDe(e.nombre).length, url = urlBase() + '?e=' + e.token;
+    return `<div class="empresa"><div class="bar"><b style="font-size:16px">${esc(e.nombre)}</b><span class="pill ${e.activa ? 'ok' : 'off'}">${e.activa ? 'Activa' : 'Desactivada'}</span></div>
+      <div class="muted" style="margin:4px 0">${n} tarifa(s)</div>
+      <div class="bar" style="justify-content:flex-start"><button class="btn sec" data-copiar="${esc(url)}">Copiar su enlace directo</button>
         <button class="btn sec" data-em="activa" data-id="${e.id}" data-v="${e.activa ? '' : '1'}">${e.activa ? 'Desactivar' : 'Activar'}</button>
         <button class="btn sec" data-em="ver" data-id="${e.id}" data-v="${e.ver_tarifas ? '' : '1'}">${e.ver_tarifas ? '👁 Ve las tarifas · ocultar' : 'Tarifas ocultas · mostrar'}</button>
+        <button class="btn sec" data-em="copiar" data-id="${e.id}" data-n="${esc(e.nombre)}">Copiar tarifas de Integra</button>
         <button class="btn sec danger" data-em="nuevo" data-id="${e.id}">Cambiar enlace</button>
-        <button class="btn sec danger" data-em="borrar" data-id="${e.id}" data-n="${esc(e.nombre)}">Borrar empresa</button></div>
-      <details><summary>${t.length} tarifa(s)</summary><div class="tw"><table><thead><tr><th>Ciudad</th><th>Servicio</th><th class="num">Tarifa</th></tr></thead><tbody>${t.map(x => `<tr><td>${esc(x.ciudad)}</td><td>${esc(x.servicio)}</td><td class="num">${cop(x.tarifa)}</td></tr>`).join('')}</tbody></table></div></details></div>`; }).join('')
-    || '<p class="muted">Aún no hay empresas. Descarga la plantilla, llénala y súbela.</p>';
-  enlazarImagenes();   // botones «Copiar enlace»
+        <button class="btn sec danger" data-em="borrar" data-id="${e.id}" data-n="${esc(e.nombre)}">Borrar empresa</button></div></div>`; }).join('')
+    || '<p class="muted">Aún no hay empresas externas. Aparecen al cargar el tarifario.</p>';
+  enlazarImagenes();
   document.querySelectorAll('[data-em]').forEach(b => b.onclick = async () => {
-    const t = b.dataset.em;
-    if (t === 'borrar') {
-      if (!confirm(`¿Borrar la empresa ${b.dataset.n} y sus tarifas? No se puede recuperar. Las solicitudes que ya envió no se borran.`)) return;
-      const e2 = await intentar(async () => {
-        const r = await sb.rpc('empresa_borrar', { p_id: b.dataset.id });
-        if (r.error && /could not find the function/i.test(r.error.message)) return 'Falta ejecutar en Supabase la actualización 21 (borrar empresa).';
-        revisar(r);
-      });
-      if (e2) return toast(e2);
-      toast('Empresa borrada'); return vEmpresas();
-    }
+    const t = b.dataset.em, id = b.dataset.id;
     if (t === 'nuevo' && !confirm('¿Cambiar el enlace? El enlace anterior deja de funcionar.')) return;
-    const err = await intentar(async () => { await rpcPublico('empresa_ajustar', { p_id: b.dataset.id, p_activa: t === 'activa' ? !!b.dataset.v : null, p_ver: t === 'ver' ? !!b.dataset.v : null, p_nuevo_enlace: t === 'nuevo' }); });
+    if (t === 'borrar' && !confirm(`¿Borrar la empresa ${b.dataset.n} y sus tarifas? No se puede recuperar. Las solicitudes que ya envió no se borran.`)) return;
+    if (t === 'copiar' && !confirm(`¿Reemplazar las tarifas de ${b.dataset.n} por las de Integra?`)) return;
+    const err = await intentar(async () => {
+      if (t === 'borrar') await rpcTar('empresa_borrar', { p_id: id });
+      else if (t === 'copiar') await rpcTar('empresa_copiar_integra', { p_id: id });
+      else await rpcPublico('empresa_ajustar', { p_id: id, p_activa: t === 'activa' ? !!b.dataset.v : null, p_ver: t === 'ver' ? !!b.dataset.v : null, p_nuevo_enlace: t === 'nuevo' });
+      await sincronizar().catch(() => {});
+    });
     if (err) return toast(err);
     vEmpresas();
   });
+}
+async function rpcTar(nombre, args) {
+  const r = await sb.rpc(nombre, args);
+  if (r.error && /could not find the function/i.test(r.error.message)) throw new Error('Falta ejecutar en Supabase la actualización 22 (tarifario y pagos).');
+  return revisar(r);
 }

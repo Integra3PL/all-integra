@@ -146,7 +146,7 @@ function pintarApp() {
   const pend = solicitudesVisibles().filter(s => !s.confirmacion && activa(s) && porConfirmar(s)).length;
   const nSop = db.solicitudes.filter(enSoporte).length, nCamb = cambiosMios().length, nAsig = db.solicitudes.filter(faltaAsignar).length, nSeg = alertasSop().length + fotosPendientes().length + listasSop().length;
   const itemsCoord = [['sop', 'Solicitudes de Soporte' + (nSop ? ` (${nSop})` : '')]];
-  const itemsOps = [['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')], ['ordenes', 'Órdenes de servicio'], ...(['admin', 'sop_coord'].includes(u.rol) ? [['empresas', 'Empresas y tarifas']] : []), ['pers', 'Personal operativo'], ['ext', 'Otros clientes']];
+  const itemsOps = [['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')], ['ordenes', 'Órdenes de servicio'], ...(['admin', 'sop_coord'].includes(u.rol) ? [['empresas', 'Tarifas y empresas']] : []), ['pers', 'Personal operativo'], ['ext', 'Otros clientes']];
   const porAprobar = solicitudesVisibles().filter(s => s.confirmacion && !s.aprobacion && activa(s)).length;
   const items = u.rol === 'sop_coord' ? [...itemsCoord, ...itemsOps, ['lista', 'Solicitudes']] : u.rol === 'sop_ops' ? [...itemsCoord, ...itemsOps] : u.rol === 'sop_campo' ? [['mis', 'Mis servicios']] : [...(puedeCrear() ? [['nueva', 'Nueva solicitud'], ['masiva', 'Carga masiva']] : []),
     ...(puedeConfirmar() ? [['conf', 'Confirmaciones' + (pend ? ` (${pend})` : '')]] : []),
@@ -202,8 +202,8 @@ function vNueva() {
     <p class="muted">Completa los campos obligatorios. El tipo de servicio depende del proveedor y la ciudad.</p>
     <div class="grid">
       <div><label>1. Compañía</label><select id="f-compania">${opts(COMPANIAS, form.compania, 'Selecciona la compañía…')}</select></div>
-      <div><label>2. Ciudad</label><select id="f-ciudad">${opts(CIUDADES, form.ciudad, 'Selecciona la ciudad…')}</select></div>
-      <div><label>3. Cliente</label><select id="f-cliente">${opts(CLIENTES, form.cliente, 'Selecciona el cliente…')}</select></div>
+      <div><label>2. Ciudad / regional</label><select id="f-ciudad">${opts(CIUDADES, form.ciudad, 'Selecciona la ciudad…')}</select></div>
+      <div><label>3. Cliente</label><select id="f-cliente">${opts(clientesTodos(), form.cliente, 'Selecciona el cliente…')}</select></div>
       <div><label>4. Proveedor</label><select id="f-prov">${opts(PROVEEDORES, form.proveedor, 'Selecciona el proveedor…')}</select></div>
       <div><label>5. Tipo de servicio</label><select id="f-serv"></select></div>
       <div class="full" id="aviso"></div><div class="full" id="resumen"></div>
@@ -228,7 +228,10 @@ function vNueva() {
   const leer = () => { form.compania = $('#f-compania').value; form.ciudad = $('#f-ciudad').value; form.cliente = $('#f-cliente').value; form.proveedor = $('#f-prov').value; };
   const refrescar = () => {
     leer();
-    const lista = serviciosPara(form.proveedor, form.ciudad);
+    const ciudades = ciudadesPara(form.proveedor, form.compania);
+    if (form.ciudad && !ciudades.includes(form.ciudad)) form.ciudad = '';
+    $('#f-ciudad').innerHTML = opts(ciudades, form.ciudad, 'Selecciona la ciudad…');
+    const lista = serviciosPara(form.proveedor, form.ciudad, form.compania, form.cliente);
     const nombres = lista.map(s => s.servicio);
     if (!nombres.includes(form.servicio)) form.servicio = nombres.length === 1 ? nombres[0] : '';
     const listo = form.compania && form.ciudad && form.cliente && form.proveedor;
@@ -286,8 +289,8 @@ function vLista() {
       ${admin ? `<div><label>Usuario</label><select id="x-usuario">${opts(usuarios, filtro.usuario, 'Todos')}</select></div>` : ''}
       <div><label>Compañía</label><select id="x-compania">${opts(COMPANIAS, filtro.compania, 'Todas')}</select></div>
       <div><label>Proveedor</label><select id="x-proveedor">${opts(PROVEEDORES, filtro.proveedor, 'Todos')}</select></div>
-      <div><label>Cliente</label><select id="x-cliente">${opts(CLIENTES, filtro.cliente, 'Todos')}</select></div>
-      <div><label>Ciudad</label><select id="x-ciudad">${opts(CIUDADES, filtro.ciudad, 'Todos')}</select></div>
+      <div><label>Cliente</label><select id="x-cliente">${opts(clientesTodos(), filtro.cliente, 'Todos')}</select></div>
+      <div><label>Ciudad</label><select id="x-ciudad">${opts([...new Set([...CIUDADES, ...base.map(s => s.ciudad)])], filtro.ciudad, 'Todos')}</select></div>
     </div>
     <div class="tw"><table><thead><tr><th>N.º</th><th>Estado</th><th>Creada</th><th>Creada por</th><th>Compañía</th><th>Ciudad</th><th>Cliente</th><th>Proveedor</th><th>Tipo de servicio</th><th class="num">Aux.</th><th>Servicio para</th><th>Placa / bodega</th><th>Lugar de actividad</th><th>N.º manifiesto</th><th>Observaciones</th>${V('<th class="num">Tarifa unitaria</th><th class="num">Total pedido</th>')}<th class="num">Llegaron</th>${V('<th class="num">Total confirmado</th>')}<th>Confirmación</th><th>Acciones</th></tr></thead><tbody>
     ${lista.map(s => `<tr class="${s.anulacion ? 'anul' : ''}"><td><b>${s.id}</b></td><td>${estadoCelda(s)}</td><td>${fechaHora(s.creado)}</td><td>${esc(s.usuarioNombre)}<br><span class="muted">${esc(s.usuarioCorreo)}</span></td><td>${esc(s.compania || '—')}</td><td>${esc(s.ciudad)}</td><td>${esc(s.cliente)}</td><td>${esc(s.proveedor)}</td><td>${esc(s.servicio)}</td><td class="num">${s.numAux ?? '—'}</td><td>${s.fechaServicio ? esc(s.fechaServicio) + ' ' + esc(s.horaServicio) : '—'}</td><td>${s.tipoRef ? esc(s.tipoRef) + ': ' + esc(placaCompleta(s)) : '—'}</td><td>${esc(s.lugar || '—')}</td><td>${esc(s.manifiesto || '—')}</td><td>${esc(s.observaciones)}</td>${V(`<td class="num">${cop(s.tarifa)}</td><td class="num"><b>${cop(s.tarifa != null && s.numAux ? s.tarifa * s.numAux : null)}</b></td>`)}${celdasConf(s)}<td>${accionesCelda(s)}</td></tr>`).join('')
@@ -600,7 +603,8 @@ function vAsig() {
         const opc = gente.slice().sort((x, y) => (sinAcento(y.ciudad) === sinAcento(s.ciudad)) - (sinAcento(x.ciudad) === sinAcento(s.ciudad))); if (p.uid && !opc.some(u => u.id === p.uid)) opc.push({ id: p.uid, nombre: p.nombre, cedula: p.cedula });
         return `<div class="grid fila-per" style="grid-template-columns:2fr 1fr;gap:0 10px;align-items:end"><div><label>${i + 1}. Persona</label>
           <select id="as-${s.id}-${i}"><option value="">Elige a la persona…</option>${opc.map(u => `<option value="${u.id}" ${u.id === p.uid ? 'selected' : ''}>${esc(u.nombre)} · ${esc(u.cedula || '')}${u.ciudad ? ' · ' + esc(u.ciudad) : ''}</option>`).join('')}</select></div>
-          <div class="enl">${p.uid ? estadoFoto(p) : ''}</div></div>`; }).join('')}
+          <div class="enl">${p.uid ? estadoFoto(p) : ''}</div>
+          ${p.uid ? `<div class="pago">Pago por el servicio $ <input type="number" min="0" step="100" inputmode="numeric" id="pg-${s.id}-${p.uid}" value="${pagoDe(s.id, p.uid) ?? ''}" placeholder="Sin costo en el tarifario" ${s.aprobacionSoporte ? 'disabled' : ''}>${s.aprobacionSoporte ? '' : `<button type="button" class="btn sec" data-pg="${s.id}" data-uid="${p.uid}">Guardar pago</button>`}</div>` : ''}</div>`; }).join('')}
       <div class="err" id="as-err-${s.id}"></div>
       <button class="btn" data-guardar="${s.id}">${personalCompleto(s) ? 'Actualizar personal' : 'Guardar personal'}</button></div>`; };
   $('#main').innerHTML = `<h1 style="margin:0 0 4px">Asignar personal</h1>
@@ -611,6 +615,16 @@ function vAsig() {
     <h2 style="font-size:16px;margin:18px 0 8px">Con personal asignado (${listos.length})</h2>
     ${listos.map(tarjeta).join('') || '<div class="card"><p class="muted" style="margin:0">Aún no hay órdenes con personal asignado.</p></div>'}`;
   enlazarImagenes();
+  document.querySelectorAll('[data-pg]').forEach(b => b.onclick = async () => {
+    const v = $(`#pg-${b.dataset.pg}-${b.dataset.uid}`).value;
+    if (v === '' || Number(v) < 0) return toast('Escribe el valor a pagar.');
+    const err = await intentar(async () => {
+      const r = await sb.rpc('pago_cambiar', { p_id: b.dataset.pg, p_uid: b.dataset.uid, p_valor: Number(v) });
+      if (r.error && /could not find the function/i.test(r.error.message)) return 'Falta ejecutar en Supabase la actualización 22 (tarifario y pagos).';
+      revisar(r); await sincronizar().catch(() => {});
+    });
+    toast(err || 'Pago guardado');
+  });
   document.querySelectorAll('[data-guardar]').forEach(b => b.onclick = async () => {
     const id = b.dataset.guardar, s = db.solicitudes.find(x => x.id === id), n = Number(s.numAux), err = $('#as-err-' + id);
     const ids = Array.from({ length: n }, (_, i) => $(`#as-${id}-${i}`).value);
@@ -679,7 +693,7 @@ function vMis() {
     ${ords.map(o => `<div class="card" style="margin-bottom:14px"><div class="bar"><b style="font-size:16px">${esc(o.id)}</b>
         <span class="pill ${o.fotoEstado === 'RECHAZADA' ? 'off' : o.selfieAt ? 'ok' : 'pend'}">${o.fotoEstado === 'APROBADA' ? 'Foto aprobada' : o.fotoEstado === 'RECHAZADA' ? 'Foto rechazada' : o.selfieAt ? 'Foto por aprobar' : 'Falta tu foto'}</span></div>
       <table class="kv"><tr><td>Servicio</td><td><b>${esc(o.servicio)}</b></td></tr><tr><td>Cliente</td><td>${esc(o.cliente)} · ${esc(o.ciudad)}</td></tr>
-        <tr><td>Cuándo</td><td><b>${esc(o.fecha || '')} ${esc(o.hora || '')}</b></td></tr>${o.lugar ? `<tr><td>Lugar</td><td>${esc(o.lugar)}</td></tr>` : ''}</table>
+        <tr><td>Cuándo</td><td><b>${esc(o.fecha || '')} ${esc(o.hora || '')}</b></td></tr>${o.pago != null ? `<tr><td>Te pagan</td><td><b>${cop(o.pago)}</b></td></tr>` : ''}${o.lugar ? `<tr><td>Lugar</td><td>${esc(o.lugar)}</td></tr>` : ''}</table>
       ${barraPasos([['Asignado', true], ['Foto enviada', !!o.selfieAt && o.fotoEstado !== 'RECHAZADA'], ['Aprobada', o.fotoEstado === 'APROBADA']])}
       ${o.fotoEstado === 'RECHAZADA' ? `<div class="warn"><b>Tu foto fue rechazada:</b> ${esc(o.fotoMotivo)}<br>Toma una nueva y envíala.</div>` : o.selfieAt ? `<div class="info">✅ Tu foto fue ${o.fotoEstado === 'APROBADA' ? 'aprobada' : 'enviada'} (${fechaHora(o.selfieAt)}).</div>` : ''}
       <input type="file" id="mf-${o.id}" accept="image/*" capture="user" hidden>
@@ -988,12 +1002,13 @@ function aHora(v) {
 }
 function validarFila(f) {
   const e = [];
-  const ciudad = buscar(CIUDADES, f[0]); if (!ciudad) e.push('Ciudad no válida');
-  const cliente = buscar(CLIENTES, f[1]); if (!cliente) e.push('Cliente no está en la lista');
-  const proveedor = buscar(PROVEEDORES, f[2]); if (!proveedor) e.push('Proveedor debe ser MK o SOPORTE OPERATIVO');
+  const proveedor = buscar(PROVEEDORES, f[2]), compania = buscar(COMPANIAS, f[12]);
+  const ciudad = buscar(ciudadesPara(proveedor, compania), f[0]); if (!ciudad) e.push('Ciudad o regional no válida');
+  const cliente = buscar(clientesTodos(), f[1]); if (!cliente) e.push('Cliente no está en la lista');
+  if (!proveedor) e.push('Proveedor debe ser MK o SOPORTE OPERATIVO');
   let servicio = null;
   if (ciudad && proveedor) {
-    servicio = buscar(serviciosPara(proveedor, ciudad).map(s => s.servicio), f[3]);
+    servicio = buscar(serviciosPara(proveedor, ciudad, compania, cliente).map(s => s.servicio), f[3]);
     if (!servicio) e.push(`«${String(f[3]).trim() || 'vacío'}» no existe para ${proveedor} en ${ciudad}`);
   }
   const n = Number(f[4]); if (!(Number.isInteger(n) && n >= 1)) e.push('N° de auxiliares debe ser un entero ≥ 1');
@@ -1004,12 +1019,23 @@ function validarFila(f) {
   if (tipoRef === 'PLACA') ref = ref.toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!ref) e.push('Falta la placa o bodega');
   const lugar = String(f[11] ?? '').trim().slice(0, 120); if (!lugar) e.push('Falta el lugar de actividad (columna L)');
-  const compania = buscar(COMPANIAS, f[12]); if (!compania) e.push('Compañía debe ser INTEGRA u ORION (columna M)');
+  if (!compania) e.push('Compañía debe ser INTEGRA u ORION (columna M)');
   const vehiculo = tipoRef === 'PLACA' ? buscar(VEHICULOS, f[13]) : '';
   if (tipoRef === 'PLACA' && !vehiculo) e.push('Falta el tipo de vehículo en la columna N (' + VEHICULOS.join(', ') + '). Si tu plantilla no la tiene, descárgala de nuevo');
   return { e, v: { compania, ciudad, cliente, proveedor, servicio, numAux: n, fecha, hora, tipoRef, vehiculo: vehiculo || '', referencia: ref, lugar, manifiesto: String(f[10] ?? '').trim().slice(0, 40), observaciones: String(f[9] ?? '').trim().slice(0, 500) } };
 }
 let masiva = null;
+// Con tarifario cargado la plantilla se arma al momento, con los servicios vigentes en una segunda hoja
+function plantillaMasiva() {
+  const cab = ['CIUDAD', 'CLIENTE', 'PROVEEDOR', 'TIPO DE SERVICIO', 'N° AUXILIARES', 'FECHA DEL SERVICIO (AAAA-MM-DD)', 'HORA DEL SERVICIO (HH:MM)', 'TIPO (PLACA o BODEGA)', 'PLACA O BODEGA', 'OBSERVACIONES', 'N° DE MANIFIESTO (opcional)', 'LUGAR DE ACTIVIDAD (obligatorio)', 'COMPAÑÍA (INTEGRA u ORION)', 'TIPO DE VEHÍCULO (si es PLACA)'];
+  const ws = XLSX.utils.aoa_to_sheet([cab]); ws['!cols'] = cab.map(c => ({ wch: Math.max(18, c.length + 2) }));
+  const lista = [['PROVEEDOR', 'COMPAÑÍA', 'CLIENTE DE LA TARIFA', 'CIUDAD', 'TIPO DE SERVICIO'],
+    ...TARIFARIO.filter(t => /^(INTEGRA|ORION)/.test(llave(t.compania))).map(t => ['SOPORTE OPERATIVO', t.compania, t.cliente, t.regional, t.servicio]),
+    ...CATALOGO.filter(s => s.prov === 'MK').map(s => ['MK', 'TODAS', 'TODOS', 'TODAS', s.servicio])];
+  const ws2 = XLSX.utils.aoa_to_sheet(lista); ws2['!cols'] = [{ wch: 22 }, { wch: 16 }, { wch: 28 }, { wch: 18 }, { wch: 60 }];
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'SOLICITUDES'); XLSX.utils.book_append_sheet(wb, ws2, 'SERVICIOS DISPONIBLES');
+  XLSX.writeFile(wb, 'PLANTILLA CARGA MASIVA SOLICITUDES.xlsx');
+}
 function vMasiva() {
   const m = masiva;
   $('#main').innerHTML = `<div class="card"><h1>Carga masiva de solicitudes</h1>
@@ -1017,6 +1043,7 @@ function vMasiva() {
     <div class="bar" style="justify-content:flex-start;margin-top:12px"><a class="btn sec" href="plantilla-carga-masiva.xlsx" download="PLANTILLA CARGA MASIVA SOLICITUDES.xlsx">Descargar plantilla</a>
     <input id="m-file" type="file" accept=".xlsx,.xls,.csv" style="max-width:340px"></div>
     <div id="m-res" style="margin-top:16px"></div></div>`;
+  document.querySelector('a[download^="PLANTILLA CARGA"]').onclick = ev => { if (TARIFARIO.length) { ev.preventDefault(); plantillaMasiva(); } };
   $('#m-file').onchange = async e => {
     const file = e.target.files[0]; if (!file) return;
     try {
