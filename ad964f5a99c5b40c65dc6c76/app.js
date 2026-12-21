@@ -592,7 +592,7 @@ function vAsig() {
     return `<div class="card" style="margin-bottom:14px">${cab}
       <h2 style="margin:12px 0 0;font-size:14px">Personal asignado (${n} ${n === 1 ? 'persona' : 'personas'})</h2>
       ${Array.from({ length: n }, (_, i) => { const p = ps[i] || {};
-        const opc = gente.slice().sort((x, y) => (y.ciudad === s.ciudad) - (x.ciudad === s.ciudad)); if (p.uid && !opc.some(u => u.id === p.uid)) opc.push({ id: p.uid, nombre: p.nombre, cedula: p.cedula });
+        const opc = gente.slice().sort((x, y) => (sinAcento(y.ciudad) === sinAcento(s.ciudad)) - (sinAcento(x.ciudad) === sinAcento(s.ciudad))); if (p.uid && !opc.some(u => u.id === p.uid)) opc.push({ id: p.uid, nombre: p.nombre, cedula: p.cedula });
         return `<div class="grid fila-per" style="grid-template-columns:2fr 1fr;gap:0 10px;align-items:end"><div><label>${i + 1}. Persona</label>
           <select id="as-${s.id}-${i}"><option value="">Elige a la persona…</option>${opc.map(u => `<option value="${u.id}" ${u.id === p.uid ? 'selected' : ''}>${esc(u.nombre)} · ${esc(u.cedula || '')}${u.ciudad ? ' · ' + esc(u.ciudad) : ''}</option>`).join('')}</select></div>
           <div class="enl">${p.uid ? estadoFoto(p) : ''}</div></div>`; }).join('')}
@@ -629,7 +629,7 @@ function vPers() {
       <div><label>Nombre completo</label><input id="pe-nombre" maxlength="120" required></div>
       <div><label>Cédula (será su usuario)</label><input id="pe-ced" inputmode="numeric" maxlength="15" required></div>
       <div><label>Celular</label><input id="pe-cel" inputmode="tel" maxlength="15" required></div>
-      <div><label>Ciudad</label><select id="pe-ciudad" required>${opts(CIUDADES, '', 'Selecciona la ciudad…')}</select></div>
+      <div><label>Ciudad</label><input id="pe-ciudad" maxlength="60" list="ciudades-personal" required placeholder="Escribe la ciudad"><datalist id="ciudades-personal">${[...new Set([...CIUDADES, ...gente.map(g => g.ciudad).filter(Boolean)])].sort().map(c => `<option value="${esc(c)}"></option>`).join('')}</datalist></div>
       <div><label>Clave inicial (mín. 6)</label><input id="pe-clave" type="text" minlength="6" required></div>
       <div class="full"><button class="btn">Crear persona</button><div class="err" id="err"></div></div></form>
     <h2 style="margin:18px 0 6px;font-size:15px">Carga masiva de personal</h2>
@@ -637,15 +637,15 @@ function vPers() {
       <label style="margin:0">2. Subirla llena</label><input id="p-file" type="file" accept=".xlsx,.xls,.csv" style="max-width:340px"></div>
     <div id="p-res" style="margin-top:10px"></div>
     <div class="tw" style="margin-top:12px"><table><thead><tr><th>Nombre</th><th>Cédula (usuario)</th><th>Celular</th><th>Ciudad</th><th>Creado</th><th>Estado</th><th></th></tr></thead><tbody>
-    ${gente.map(u => `<tr><td>${esc(u.nombre)}</td><td>${esc(u.cedula || '')}</td><td>${esc(u.celular || '')}</td><td>${['admin', 'sop_coord'].includes(sesionActual().rol) ? `<select data-ciu="${u.id}" style="min-width:170px">${opts(CIUDADES, u.ciudad, 'Sin ciudad')}</select>` : esc(u.ciudad || 'Sin ciudad')}</td><td>${fechaHora(u.creado)}</td>
+    ${gente.map(u => `<tr><td>${esc(u.nombre)}</td><td>${esc(u.cedula || '')}</td><td>${esc(u.celular || '')}</td><td>${['admin', 'sop_coord'].includes(sesionActual().rol) ? `<input data-ciu="${u.id}" list="ciudades-personal" maxlength="60" value="${esc(u.ciudad || '')}" placeholder="Sin ciudad" style="min-width:170px">` : esc(u.ciudad || 'Sin ciudad')}</td><td>${fechaHora(u.creado)}</td>
       <td><span class="pill ${u.activo ? '' : 'off'}">${u.activo ? 'Activo' : 'Desactivado'}</span></td>
       <td><button class="btn sec" data-pt="${u.id}">${u.activo ? 'Desactivar' : 'Activar'}</button> <button class="btn sec" data-pr="${u.id}">Restablecer clave</button></td></tr>`).join('')
       || '<tr><td colspan="7" class="muted">Aún no hay personal operativo.</td></tr>'}</tbody></table></div></div>`;
   enlazarCargaPersonal();
   document.querySelectorAll('[data-ciu]').forEach(sel => sel.onchange = async () => {
     const p = db.usuarios.find(x => x.id === sel.dataset.ciu);
-    if (!sel.value) { sel.value = p.ciudad || ''; return; }
-    const err = await ciudadPersonal(p.id, sel.value);
+    if (!sel.value.trim()) { sel.value = p.ciudad || ''; return; }
+    const err = await ciudadPersonal(p.id, sel.value.trim());
     toast(err || 'Ciudad de ' + p.nombre + ' actualizada'); vPers();
   });
   $('#f-pers').onsubmit = async e => {

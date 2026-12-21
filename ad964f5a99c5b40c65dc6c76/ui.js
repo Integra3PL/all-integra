@@ -92,7 +92,7 @@ function mejorarTabla(tabla) {
     const q = sinAcento(m.q);
     let n = 0;
     filas.forEach(tr => {
-      const ver = (!m.estado || estadoFila(tr) === m.estado) && (!q || sinAcento([...tr.children].map(td => td.querySelector('select')?.value ?? td.textContent).join(' ')).includes(q));
+      const ver = (!m.estado || estadoFila(tr) === m.estado) && (!q || sinAcento([...tr.children].map(td => td.querySelector('select,input')?.value ?? td.textContent).join(' ')).includes(q));
       tr.hidden = !ver; if (ver) n++;
       const det = tr.nextElementSibling;
       if (det?.classList.contains('detalle')) det.hidden = !ver || !tr.classList.contains('abierta');

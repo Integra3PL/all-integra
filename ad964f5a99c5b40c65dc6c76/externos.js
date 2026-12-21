@@ -126,7 +126,7 @@ function plantillaPersonal() {
   ws['!cols'] = COLS_PER.map(() => ({ wch: 30 }));
   const ayuda = XLSX.utils.aoa_to_sheet([['Cómo llenar la plantilla'],
     ['Una fila por persona en la hoja PERSONAL. No cambies el orden de las columnas. Máximo 200 filas. Todo es obligatorio.'],
-    ['Ciudad, una de estas: ' + CIUDADES.join(', ') + '. Después solo la puede cambiar el Gerente.'],
+    ['Ciudad: escribe la de la persona, cualquiera que sea. Después solo la puede cambiar el Gerente.'],
     ['Cada persona entra a la app con su cédula y la clave inicial; luego puede cambiarla.'],
     ['Este archivo lleva claves: bórralo cuando termines de cargarlo.']]);
   ayuda['!cols'] = [{ wch: 100 }];
@@ -148,10 +148,10 @@ function validarPersona(f, vistas) {
   else if (personalOperativo().some(u => u.cedula === cedula)) e.push('Ya existe una persona con esa cédula');
   if (celular.length < 7 || celular.length > 15) e.push('Celular no válido');
   if (clave.length < 6) e.push('La clave debe tener mínimo 6 caracteres');
-  const ciudad = buscar(CIUDADES, f[4]);
-  if (!ciudad) e.push('Ciudad no válida (si tu plantilla no tiene la columna Ciudad, descárgala de nuevo)');
+  const ciudad = String(f[4] ?? '').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 60);   // libre: no se compara con las ciudades de las órdenes
+  if (!ciudad) e.push('Falta la ciudad (si tu plantilla no tiene esa columna, descárgala de nuevo)');
   vistas.add(cedula);
-  return { e, v: { nombre, cedula, celular, clave, ciudad: ciudad || '' } };
+  return { e, v: { nombre, cedula, celular, clave, ciudad } };
 }
 
 function enlazarCargaPersonal() {
