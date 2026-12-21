@@ -176,12 +176,23 @@ async function vEmpresas() {
         <a class="btn sec" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Para solicitar servicios a Soporte Operativo: ' + url)}">Enviar por WhatsApp</a>
         <button class="btn sec" data-em="activa" data-id="${e.id}" data-v="${e.activa ? '' : '1'}">${e.activa ? 'Desactivar' : 'Activar'}</button>
         <button class="btn sec" data-em="ver" data-id="${e.id}" data-v="${e.ver_tarifas ? '' : '1'}">${e.ver_tarifas ? '👁 Ve las tarifas · ocultar' : 'Tarifas ocultas · mostrar'}</button>
-        <button class="btn sec danger" data-em="nuevo" data-id="${e.id}">Cambiar enlace</button></div>
+        <button class="btn sec danger" data-em="nuevo" data-id="${e.id}">Cambiar enlace</button>
+        <button class="btn sec danger" data-em="borrar" data-id="${e.id}" data-n="${esc(e.nombre)}">Borrar empresa</button></div>
       <details><summary>${t.length} tarifa(s)</summary><div class="tw"><table><thead><tr><th>Ciudad</th><th>Servicio</th><th class="num">Tarifa</th></tr></thead><tbody>${t.map(x => `<tr><td>${esc(x.ciudad)}</td><td>${esc(x.servicio)}</td><td class="num">${cop(x.tarifa)}</td></tr>`).join('')}</tbody></table></div></details></div>`; }).join('')
     || '<p class="muted">Aún no hay empresas. Descarga la plantilla, llénala y súbela.</p>';
   enlazarImagenes();   // botones «Copiar enlace»
   document.querySelectorAll('[data-em]').forEach(b => b.onclick = async () => {
     const t = b.dataset.em;
+    if (t === 'borrar') {
+      if (!confirm(`¿Borrar la empresa ${b.dataset.n} y sus tarifas? No se puede recuperar. Las solicitudes que ya envió no se borran.`)) return;
+      const e2 = await intentar(async () => {
+        const r = await sb.rpc('empresa_borrar', { p_id: b.dataset.id });
+        if (r.error && /could not find the function/i.test(r.error.message)) return 'Falta ejecutar en Supabase la actualización 21 (borrar empresa).';
+        revisar(r);
+      });
+      if (e2) return toast(e2);
+      toast('Empresa borrada'); return vEmpresas();
+    }
     if (t === 'nuevo' && !confirm('¿Cambiar el enlace? El enlace anterior deja de funcionar.')) return;
     const err = await intentar(async () => { await rpcPublico('empresa_ajustar', { p_id: b.dataset.id, p_activa: t === 'activa' ? !!b.dataset.v : null, p_ver: t === 'ver' ? !!b.dataset.v : null, p_nuevo_enlace: t === 'nuevo' }); });
     if (err) return toast(err);
