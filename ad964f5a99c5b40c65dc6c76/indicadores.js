@@ -1,9 +1,9 @@
-// Indicadores: reportes por fecha del servicio, compañía, cliente, tipo de servicio, ciudad y proveedor.
-// Se calculan con los datos que cada rol ya tiene. Venta y margen: administrador, Gerente y «Aprueba». Costo: Soporte y administrador.
-const ind = { desde: '', hasta: '', compania: '', cliente: '', servicio: '', ciudad: '', proveedor: '', medida: 'aux', por: 'cliente', iniciado: false };
-const veVenta = () => ['admin', 'aprobador', 'sop_coord'].includes(sesionActual().rol);
+// Indicadores de Soporte Operativo: reportes por fecha del servicio, compañía, cliente, tipo de servicio y ciudad.
+// Se calculan con los datos que cada rol ya tiene. Venta y margen: administrador y Gerente. Costo: además Operaciones.
+const ind = { desde: '', hasta: '', compania: '', cliente: '', servicio: '', ciudad: '', medida: 'aux', por: 'cliente', iniciado: false };
+const veVenta = () => ['admin', 'sop_coord'].includes(sesionActual().rol);
 const veCosto = () => ['admin', 'sop_coord', 'sop_ops'].includes(sesionActual().rol);
-const baseInd = () => esSop() ? db.solicitudes.filter(s => s.proveedor === 'SOPORTE OPERATIVO') : sesionActual().rol === 'admin' ? db.solicitudes : solicitudesVisibles();
+const baseInd = () => db.solicitudes.filter(s => s.proveedor === 'SOPORTE OPERATIVO');
 
 // Costo del personal de una orden; null si no hay personas asignadas o a alguna le falta el valor
 function costoOrden(s) {
@@ -59,12 +59,12 @@ function periodoAnterior() {
   const dias = Math.round((b - a) / 864e5) + 1;
   return [isoInd(new Date(a.getFullYear(), a.getMonth(), a.getDate() - dias)), isoInd(new Date(a.getFullYear(), a.getMonth(), a.getDate() - 1))];
 }
-const CAMPOS_IND = [['compania', 'Compañía'], ['cliente', 'Cliente'], ['servicio', 'Tipo de servicio'], ['ciudad', 'Ciudad'], ['proveedor', 'Proveedor']];
+const CAMPOS_IND = [['compania', 'Compañía'], ['cliente', 'Cliente'], ['servicio', 'Tipo de servicio'], ['ciudad', 'Ciudad']];
 const filtrarInd = (desde, hasta) => baseInd().filter(s => (!desde || s.fechaServicio >= desde) && (!hasta || s.fechaServicio <= hasta)
   && CAMPOS_IND.every(([k]) => !ind[k] || s[k] === ind[k]));
 
 // ---------- Agrupaciones ----------
-const GRUPOS = () => [['cliente', 'Cliente'], ['servicio', 'Tipo de servicio'], ['ciudad', 'Ciudad'], ['compania', 'Compañía'], ...(esSop() ? [] : [['proveedor', 'Proveedor']]), ...(veCosto() ? [['persona', 'Persona']] : [])];
+const GRUPOS = () => [['cliente', 'Cliente'], ['servicio', 'Tipo de servicio'], ['ciudad', 'Ciudad'], ['compania', 'Compañía'], ...(veCosto() ? [['persona', 'Persona']] : [])];
 function agrupar(lista, por) {
   const g = new Map();
   for (const s of lista) { const k = s[por] || '(sin dato)'; if (!g.has(k)) g.set(k, []); g.get(k).push(s); }
@@ -90,7 +90,7 @@ const columnas = () => [['Servicios', 'serv', numInd], ['Auxiliares', 'aux', num
 
 // ---------- Pantalla ----------
 function vIndica() {
-  if (sesionActual().rol === 'sop_campo') { vista = primeraVista(); return pintarApp(); }
+  if (!esOpsSop()) { vista = primeraVista(); return pintarApp(); }
   if (!ind.iniciado) { [ind.desde, ind.hasta] = rango('mes'); ind.iniciado = true; }
   if (!medidas().some(m => m[0] === ind.medida)) ind.medida = 'aux';
   if (!GRUPOS().some(g => g[0] === ind.por)) ind.por = 'cliente';
@@ -110,7 +110,7 @@ function vIndica() {
     <p class="muted" style="margin:0 0 12px">Se filtra por la <b>fecha del servicio</b>. Los anulados y rechazados se cuentan aparte y no suman.</p>
     <div class="card" style="margin-bottom:14px"><div class="filtros" style="margin-bottom:10px">${RAPIDOS.map(([k, n]) => `<button type="button" data-rango="${k}" class="${activo === k ? 'on' : ''}">${n}</button>`).join('')}</div>
       <div class="ind-f"><div><label>Desde</label><input type="date" data-f="desde" value="${ind.desde}"></div><div><label>Hasta</label><input type="date" data-f="hasta" value="${ind.hasta}"></div>
-      ${CAMPOS_IND.filter(([k]) => !(k === 'proveedor' && esSop())).map(([k, n]) => `<div><label>${n}</label><select data-f="${k}">${opts(opciones(k), ind[k], 'Todos')}</select></div>`).join('')}</div>
+      ${CAMPOS_IND.map(([k, n]) => `<div><label>${n}</label><select data-f="${k}">${opts(opciones(k), ind[k], 'Todos')}</select></div>`).join('')}</div>
       <div class="bar" style="justify-content:flex-start;margin-top:10px"><button type="button" class="btn sec" id="i-limpiar">Quitar filtros</button><button type="button" class="btn" id="i-xls" ${lista.length ? '' : 'disabled'}>Descargar Excel</button></div></div>
     <div class="iks">
       ${kpi('Servicios', numInd(t.serv), delta('serv', numInd))}
@@ -187,8 +187,8 @@ function excelInd(lista) {
   hoja('Resumen', ['Dato', 'Valor'], [['Desde', ind.desde || 'Sin límite'], ['Hasta', ind.hasta || 'Sin límite'], ...CAMPOS_IND.map(([k, n]) => [n, ind[k] || 'Todos']), ...cols.map(c => [c[0], celda(t[c[1]])])]);
   GRUPOS().filter(g => g[0] !== 'persona').forEach(([k, n]) => hoja('Por ' + n.toLowerCase(), [n, ...cols.map(c => c[0])], agrupar(lista, k).sort((a, b) => b.aux - a.aux).map(x => [x.nombre, ...cols.map(c => celda(x[c[1]]))])));
   if (veCosto()) hoja('Por persona', ['Persona', 'Cédula', 'Servicios', 'Pago', 'Sin valor'], porPersona(lista).map(x => [x.nombre, x.cedula, x.serv, x.pago, x.sinValor]));
-  hoja('Detalle', ['N.º', 'Fecha del servicio', 'Hora', 'Estado', 'Compañía', 'Cliente', 'Ciudad', 'Proveedor', 'Tipo de servicio', 'Auxiliares', 'Llegaron', ...(veVenta() ? ['Venta'] : []), ...(veCosto() ? ['Costo personal'] : [])],
-    lista.slice().sort((a, b) => (a.fechaServicio + a.horaServicio).localeCompare(b.fechaServicio + b.horaServicio)).map(s => [s.id, s.fechaServicio, s.horaServicio, estadoDe(s), s.compania || '', s.cliente, s.ciudad, s.proveedor, s.servicio, Number(s.numAux), s.confirmacion ? Number(s.confirmacion.llegaron) : '',
+  hoja('Detalle', ['N.º', 'Fecha del servicio', 'Hora', 'Estado', 'Compañía', 'Cliente', 'Ciudad', 'Tipo de servicio', 'Auxiliares', 'Llegaron', ...(veVenta() ? ['Venta'] : []), ...(veCosto() ? ['Costo personal'] : [])],
+    lista.slice().sort((a, b) => (a.fechaServicio + a.horaServicio).localeCompare(b.fechaServicio + b.horaServicio)).map(s => [s.id, s.fechaServicio, s.horaServicio, estadoDe(s), s.compania || '', s.cliente, s.ciudad, s.servicio, Number(s.numAux), s.confirmacion ? Number(s.confirmacion.llegaron) : '',
       ...(veVenta() ? [!s.anulacion && (s.tarifa != null || s.confirmacion?.totalConfirmado != null) ? valorSol(s) : ''] : []), ...(veCosto() ? [s.anulacion ? '' : celda(costoOrden(s))] : [])]));
   XLSX.writeFile(wb, `Indicadores ${ind.desde || 'inicio'} a ${ind.hasta || 'hoy'}.xlsx`);
 }

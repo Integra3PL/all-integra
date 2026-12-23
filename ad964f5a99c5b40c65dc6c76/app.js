@@ -146,13 +146,13 @@ function pintarApp() {
   const pend = solicitudesVisibles().filter(s => !s.confirmacion && activa(s) && porConfirmar(s)).length;
   const nSop = db.solicitudes.filter(enSoporte).length, nCamb = cambiosMios().length + cambiosServicioMios().length, nAsig = db.solicitudes.filter(faltaAsignar).length, nSeg = alertasSop().length + fotosPendientes().length + listasSop().length;
   const itemsCoord = [['sop', 'Solicitudes de Soporte' + (nSop ? ` (${nSop})` : '')]];
-  const itemsOps = [['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')], ['ordenes', 'Órdenes de servicio'], ...(['admin', 'sop_coord'].includes(u.rol) ? [['empresas', 'Tarifas y empresas']] : []), ['pers', 'Personal operativo'], ['ext', 'Otros clientes'], ['cuentas', 'Cuentas de cobro'], ...(admin ? [] : [['indica', 'Indicadores']])];
+  const itemsOps = [['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')], ['ordenes', 'Órdenes de servicio'], ...(['admin', 'sop_coord'].includes(u.rol) ? [['empresas', 'Tarifas y empresas']] : []), ['pers', 'Personal operativo'], ['ext', 'Otros clientes'], ['cuentas', 'Cuentas de cobro'], ['indica', 'Indicadores']];
   const porAprobar = solicitudesVisibles().filter(s => s.confirmacion && !s.aprobacion && activa(s)).length;
   const items = u.rol === 'sop_coord' ? [...itemsCoord, ...itemsOps, ['lista', 'Solicitudes']] : u.rol === 'sop_ops' ? [...itemsCoord, ...itemsOps] : u.rol === 'sop_campo' ? [['mis', 'Mis servicios'], ['cuentas', 'Cuentas de cobro']] : [...(puedeCrear() ? [['nueva', 'Nueva solicitud'], ['masiva', 'Carga masiva']] : []),
     ...(puedeConfirmar() ? [['conf', 'Confirmaciones' + (pend ? ` (${pend})` : '')]] : []),
     ...(puedeCrear() ? [['camb', 'Respuestas de Soporte' + (nCamb ? ` (${nCamb})` : '')]] : []),
     ...(puedeAprobar() ? [['aprob', 'Por aprobar' + (porAprobar ? ` (${porAprobar})` : '')]] : []),
-    ['lista', 'Solicitudes'], ['docsol', 'Solicitud de servicio (documento)'], ['indica', 'Indicadores']];
+    ['lista', 'Solicitudes'], ['docsol', 'Solicitud de servicio (documento)']];
   // El administrador ve el menú en dos secciones: Servicios complementarios y Soporte Operativo
   if (admin) { items.unshift(['#', 'Servicios complementarios']); items.push(['usuarios', 'Usuarios'], ['accesos', 'Ingresos'], ['#', 'Soporte Operativo'], ...itemsCoord, ...itemsOps); }
   if (u.rol !== 'sop_campo') items.unshift(['inicio', 'Inicio']);
