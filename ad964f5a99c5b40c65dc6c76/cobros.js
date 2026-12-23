@@ -58,8 +58,8 @@ function pintarCuentas() {
     <div id="cc-previa"></div>
     <div class="card"><h2>Cuentas generadas</h2><div class="tw"><table><thead><tr><th>N.º</th>${campo ? '' : '<th>Persona</th>'}<th>Periodo</th><th>Generada</th><th class="num">Total</th><th>Estado</th><th></th></tr></thead><tbody>
       ${cc.lista.map(c => `<tr><td>${numCc(c.numero)}</td>${campo ? '' : `<td>${esc(c.datos.persona.nombre)}</td>`}<td>${diaCc(c.desde)} al ${diaCc(c.hasta)}</td><td>${fechaHora(c.creada)}</td><td class="num">${cop(c.total)}</td>
-        <td><span class="pill ${c.anulada ? 'off' : 'ok'}" title="${c.anulada ? esc(c.anulada.motivo) : ''}">${c.anulada ? 'Anulada' : 'Vigente'}</span></td>
-        <td><button type="button" class="btn sec" data-ver="${c.id}">Ver / descargar</button>${jefe && !c.anulada ? ` <button type="button" class="btn sec" data-anu="${c.id}">Anular</button>` : ''}</td></tr>`).join('')
+        <td><span class="pill ${c.anulada ? 'off' : 'ok'}" title="${c.anulada ? esc(c.anulada.motivo) : ''}">${c.anulada ? 'Anulada' : c.pagada ? 'Pagada' : 'Vigente'}</span></td>
+        <td><button type="button" class="btn sec" data-ver="${c.id}">Ver / descargar</button>${jefe && !c.anulada && !c.pagada ? ` <button type="button" class="btn sec" data-anu="${c.id}">Anular</button>` : ''}</td></tr>`).join('')
         || `<tr><td colspan="${campo ? 6 : 7}" class="muted">Aún no hay cuentas de cobro.</td></tr>`}</tbody></table></div></div>`;
   if (jefe) $('#f-deu').onsubmit = async e => {
     e.preventDefault();

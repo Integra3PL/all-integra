@@ -90,7 +90,7 @@ async function actualizarSolo() {
     if (sesionActual().rol !== rol) return pintarApp();
     pintarContadores();
     if (datosEnPantalla() !== antes) porPintar = true;
-    const soloLectura = ['ordenes', 'inicio', 'lista', 'aprob', 'accesos', 'sop', 'camb', 'seg', 'mis', 'indica'].includes(vista) || (vista === 'ext' && !externas) || (vista === 'conf' && !confId);
+    const soloLectura = ['ordenes', 'inicio', 'lista', 'aprob', 'accesos', 'sop', 'camb', 'seg', 'mis'].includes(vista) || (vista === 'indica' && !ind.doc) || (vista === 'ext' && !externas) || (vista === 'conf' && !confId);
     const enUso = document.querySelector('.modal') || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName);
     if (porPintar && soloLectura && !enUso) {
       const y = window.scrollY, x = $('.tw')?.scrollLeft;
@@ -146,7 +146,7 @@ function pintarApp() {
   const pend = solicitudesVisibles().filter(s => !s.confirmacion && activa(s) && porConfirmar(s)).length;
   const nSop = db.solicitudes.filter(enSoporte).length, nCamb = cambiosMios().length + cambiosServicioMios().length, nAsig = db.solicitudes.filter(faltaAsignar).length, nSeg = alertasSop().length + fotosPendientes().length + listasSop().length;
   const itemsCoord = [['sop', 'Solicitudes de Soporte' + (nSop ? ` (${nSop})` : '')]];
-  const itemsOps = [['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')], ['ordenes', 'Órdenes de servicio'], ...(['admin', 'sop_coord'].includes(u.rol) ? [['empresas', 'Tarifas y empresas']] : []), ['pers', 'Personal operativo'], ['ext', 'Otros clientes'], ['cuentas', 'Cuentas de cobro'], ['indica', 'Indicadores']];
+  const itemsOps = [['asig', 'Asignar personal' + (nAsig ? ` (${nAsig})` : '')], ['seg', 'Seguimiento' + (nSeg ? ` (${nSeg})` : '')], ['ordenes', 'Órdenes de servicio'], ...(['admin', 'sop_coord'].includes(u.rol) ? [['empresas', 'Tarifas y empresas']] : []), ['pers', 'Personal operativo'], ['ext', 'Otros clientes'], ['cuentas', 'Cuentas de cobro'], ['docs', 'Documentos'], ['indica', 'Indicadores']];
   const porAprobar = solicitudesVisibles().filter(s => s.confirmacion && !s.aprobacion && activa(s)).length;
   const items = u.rol === 'sop_coord' ? [...itemsCoord, ...itemsOps, ['lista', 'Solicitudes']] : u.rol === 'sop_ops' ? [...itemsCoord, ...itemsOps] : u.rol === 'sop_campo' ? [['mis', 'Mis servicios'], ['cuentas', 'Cuentas de cobro']] : [...(puedeCrear() ? [['nueva', 'Nueva solicitud'], ['masiva', 'Carga masiva']] : []),
     ...(puedeConfirmar() ? [['conf', 'Confirmaciones' + (pend ? ` (${pend})` : '')]] : []),
@@ -167,7 +167,7 @@ function pintarApp() {
   document.querySelectorAll('.nav').forEach(b => b.onclick = () => irA(b.dataset.v));
   $('#mi-clave').onclick = ventanaClave;
   $('#salir').onclick = async () => { await cerrarSesion(); boot(); };
-  ({ nueva: vNueva, masiva: vMasiva, conf: vConf, sop: vSop, asig: vAsig, seg: vSeg, pers: vPers, mis: vMis, camb: vCamb, aprob: vAprob, lista: vLista, docsol: vDocSol, usuarios: vUsuarios, accesos: vAccesos, ext: vExt, inicio: vInicio, ordenes: vOrdenes, empresas: vEmpresas, cuentas: vCuentas, indica: vIndica })[vista]();
+  ({ nueva: vNueva, masiva: vMasiva, conf: vConf, sop: vSop, asig: vAsig, seg: vSeg, pers: vPers, mis: vMis, camb: vCamb, aprob: vAprob, lista: vLista, docsol: vDocSol, usuarios: vUsuarios, accesos: vAccesos, ext: vExt, inicio: vInicio, ordenes: vOrdenes, empresas: vEmpresas, cuentas: vCuentas, indica: vIndica, docs: vDocumentos })[vista]();
 }
 
 // ---------- Cambiar mi clave ----------

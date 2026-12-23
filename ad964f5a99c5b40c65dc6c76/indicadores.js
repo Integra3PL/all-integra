@@ -1,6 +1,6 @@
 // Indicadores de Soporte Operativo: reportes por fecha del servicio, compañía, cliente, tipo de servicio y ciudad.
 // Se calculan con los datos que cada rol ya tiene. Venta y margen: administrador y Gerente. Costo: además Operaciones.
-const ind = { desde: '', hasta: '', compania: '', cliente: '', servicio: '', ciudad: '', medida: 'aux', por: 'cliente', iniciado: false };
+const ind = { desde: '', hasta: '', compania: '', cliente: '', servicio: '', ciudad: '', medida: 'aux', por: 'cliente', iniciado: false, doc: '' };   // doc: pestaña de documento abierta
 const veVenta = () => ['admin', 'sop_coord'].includes(sesionActual().rol);
 const veCosto = () => ['admin', 'sop_coord', 'sop_ops'].includes(sesionActual().rol);
 const baseInd = () => db.solicitudes.filter(s => s.proveedor === 'SOPORTE OPERATIVO');
@@ -89,8 +89,17 @@ const columnas = () => [['Servicios', 'serv', numInd], ['Auxiliares', 'aux', num
   ...(veVenta() ? [['Venta', 'venta', cop]] : []), ...(veCosto() ? [['Costo personal', 'costo', cop]] : []), ...(veVenta() && veCosto() ? [['Margen', 'margen', cop], ['% margen', 'pct', pctInd]] : [])];
 
 // ---------- Pantalla ----------
+// Arriba van los reportes y, al lado, los mismos documentos de la opción «Documentos»
+const pestanasInd = () => `<div class="filtros" style="margin-bottom:14px">${[['', 'Reportes'], ...TABS_DC()].map(([k, n]) => `<button type="button" data-doc="${k}" class="${ind.doc === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+const enlazarPestanasInd = () => document.querySelectorAll('[data-doc]').forEach(b => b.onclick = () => { ind.doc = b.dataset.doc; dc.previa = null; vIndica(); });
 function vIndica() {
   if (!esOpsSop()) { vista = primeraVista(); return pintarApp(); }
+  if (ind.doc && !TABS_DC().some(t => t[0] === ind.doc)) ind.doc = '';
+  if (ind.doc) {
+    $('#main').innerHTML = `<h1 style="margin:0 0 10px">Indicadores</h1>${pestanasInd()}<div id="dc"></div>`;
+    enlazarPestanasInd();
+    return pintarDoc(ind.doc);
+  }
   if (!ind.iniciado) { [ind.desde, ind.hasta] = rango('mes'); ind.iniciado = true; }
   if (!medidas().some(m => m[0] === ind.medida)) ind.medida = 'aux';
   if (!GRUPOS().some(g => g[0] === ind.por)) ind.por = 'cliente';
@@ -106,7 +115,7 @@ function vIndica() {
   const kpi = (titulo, valor, nota, extra = '') => `<div class="ik"><span>${titulo}</span><b>${valor}</b>${nota ? `<small>${nota}</small>` : ''}${extra ? `<small>${extra}</small>` : ''}</div>`;
   const opciones = k => [...new Set([...base.map(s => s[k]).filter(Boolean), ...(ind[k] ? [ind[k]] : [])])].sort((a, b) => a.localeCompare(b, 'es'));
   const activo = RAPIDOS.find(([k]) => rango(k).join() === [ind.desde, ind.hasta].join())?.[0];
-  $('#main').innerHTML = `<h1 style="margin:0 0 4px">Indicadores</h1>
+  $('#main').innerHTML = `<h1 style="margin:0 0 10px">Indicadores</h1>${pestanasInd()}
     <p class="muted" style="margin:0 0 12px">Se filtra por la <b>fecha del servicio</b>. Los anulados y rechazados se cuentan aparte y no suman.</p>
     <div class="card" style="margin-bottom:14px"><div class="filtros" style="margin-bottom:10px">${RAPIDOS.map(([k, n]) => `<button type="button" data-rango="${k}" class="${activo === k ? 'on' : ''}">${n}</button>`).join('')}</div>
       <div class="ind-f"><div><label>Desde</label><input type="date" data-f="desde" value="${ind.desde}"></div><div><label>Hasta</label><input type="date" data-f="hasta" value="${ind.hasta}"></div>
@@ -127,6 +136,7 @@ function vIndica() {
     <div class="card" style="margin-bottom:14px">${graficaTiempo(lista)}</div>
     <div class="card"><div class="filtros" style="margin-bottom:12px">${GRUPOS().map(([k, n]) => `<button type="button" data-por="${k}" class="${ind.por === k ? 'on' : ''}">${n}</button>`).join('')}</div>${ranking(lista)}</div>`
     : '<div class="card"><p class="muted" style="margin:0">No hay servicios con esos filtros.</p></div>'}`;
+  enlazarPestanasInd();
   document.querySelectorAll('[data-rango]').forEach(b => b.onclick = () => { [ind.desde, ind.hasta] = rango(b.dataset.rango); vIndica(); });
   document.querySelectorAll('[data-f]').forEach(x => x.onchange = () => { ind[x.dataset.f] = x.value; vIndica(); });
   document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { ind.medida = b.dataset.m; vIndica(); });
