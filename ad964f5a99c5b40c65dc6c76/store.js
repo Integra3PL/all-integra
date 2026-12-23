@@ -50,8 +50,14 @@ async function cargarTarifas() {
   TARIFARIO = Array.isArray(t?.data) ? t.data : [];
   const gen = yo && !campo ? await sb.rpc('generales_leer') : null;
   GENERALES = Array.isArray(gen?.data) ? gen.data.filter(x => typeof x === 'string') : [];
-  const g = soporte ? await sb.from('pagos').select('*').order('solicitud_id', { ascending: false }).limit(1000) : null;
-  db.pagos = Array.isArray(g?.data) ? g.data : [];
+  const pagos = [];
+  for (let i = 0; soporte; i += 1000) {
+    const g = await sb.from('pagos').select('*').order('solicitud_id', { ascending: false }).order('uid').range(i, i + 999);
+    if (!Array.isArray(g?.data)) break;
+    pagos.push(...g.data);
+    if (g.data.length < 1000) break;
+  }
+  db.pagos = pagos;
 }
 const pagoDe = (id, uid) => (db.pagos || []).find(g => g.solicitud_id === id && g.uid === uid)?.valor;
 async function hayUsuarios() { return revisar(await sb.rpc('hay_usuarios')); }
