@@ -78,3 +78,4 @@ form .btn{margin-top:12px}form .btn.full{margin-top:18px}
 .linea:has(.quitar){grid-template-columns:1.3fr 1.2fr 1.1fr .9fr auto}.quitar{border:0;background:none;color:var(--muted);font-size:22px;cursor:pointer}
 .lote{flex-wrap:wrap}.lote [name=motivo],.llenar .lote [name=motivo]{flex-basis:100%;width:100%;border:2px solid var(--danger)}.linea [name=motivo]{grid-column:1/-1;border:2px solid var(--danger)}
 [name=motivo][hidden]{display:none!important}
+.sinstock{color:var(--danger);font-size:12px;font-weight:700}.sinstock[hidden]{display:none}

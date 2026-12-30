@@ -99,6 +99,9 @@ function fechaPorDefecto(filas) {
 }
 const desc = c => esc(sku.get(c.codigo)?.descripcion);
 const rot = c => sku.get(c.codigo)?.rot || '';
+// Una cantidad de cero se lee «Sin stock» (la diferencia en cero sigue siendo 0)
+const cant = v => hay(v) && Number(v) === 0 ? 'Sin stock' : num(v);
+const marcaCero = '<b class="sinstock" hidden>Sin stock</b>';
 const fisico = c => hay(c.c2) ? c.c2 : c.c1;
 const conResultado = c => hay(c.saldo) && hay(c.c1) && c.estado !== 'reconteo';
 const dif = c => conResultado(c) ? fisico(c) - c.saldo : null;
@@ -124,14 +127,14 @@ const VISTAS = {
       const abierto = c.estado === 'pendiente' || c.estado === 'reconteo';
       const lotes = c.lotes || [];
       const renglones = lotes.map((l, i) => `<div class="lote"><span>${l.lote ? `Lote <b>${esc(l.lote)}</b>` : 'Sin lote'}</span><span>${l.vence ? `vence ${fecha(l.vence)}` : 'sin vencimiento'}</span>
-          <input name="cantidad" data-i="${i}" type="number" min="0" step="any" inputmode="decimal" placeholder="Cantidad" aria-label="Cantidad del lote ${esc(l.lote)}">${campoMotivo}</div>`).join('');
+          <input name="cantidad" data-i="${i}" type="number" min="0" step="any" inputmode="decimal" placeholder="Cantidad" aria-label="Cantidad del lote ${esc(l.lote)}">${marcaCero}${campoMotivo}</div>`).join('');
       const campos = !abierto ? '<span class="pill">Contado</span>'
         : `${lotes.length ? '' : `<label class="campo">Lote<input name="lote"></label><label class="campo">Vence el lote<input name="vence" type="date"></label>
-          <label class="campo">Cantidad contada<input name="cantidad" type="number" min="0" step="any" inputmode="decimal"></label>`}
+          <label class="campo">Cantidad contada<input name="cantidad" type="number" min="0" step="any" inputmode="decimal">${marcaCero}</label>`}
           <button type="button" class="btn sec" data-contar="${c.id}" title="Agregar un lote que no está en la lista, o anotar condición y observación">+ Nuevo lote</button>`;
       // Con muchos lotes la lista empieza cerrada
       const lista = !abierto || !lotes.length ? '' : `<details class="lotes"${lotes.length > 8 ? '' : ' open'}><summary>${lotes.length} lote(s) en el sistema</summary>${renglones}</details>`;
-      return `<div class="item llenar" data-id="${c.id}"><div class="prod"><b>${esc(c.codigo)}</b> ${desc(c)}<div class="muted">${fecha(c.fecha)} · ${esc(CEDIS[c.cedi] || c.cedi)} · Rotación ${rot(c)}${hay(c.mio) ? ` · Contaste ${num(c.mio)}` : ''}</div></div>
+      return `<div class="item llenar" data-id="${c.id}"><div class="prod"><b>${esc(c.codigo)}</b> ${desc(c)}<div class="muted">${fecha(c.fecha)} · ${esc(CEDIS[c.cedi] || c.cedi)} · Rotación ${rot(c)}${hay(c.mio) ? ` · Contaste: ${cant(c.mio)}` : ''}</div></div>
         ${campos}
         <button type="button" class="btn sec alerta" data-alerta="${c.id}">${alertaDe(c) ? 'Alerta enviada' : '⚠ Crear alerta'}</button>${lista}</div>`;
     };
@@ -145,7 +148,12 @@ const VISTAS = {
       ${segundos.length ? `<h2>Segundo conteo pendiente (${segundos.length})</h2>${hoja(segundos)}` : ''}
       <div class="guardar"><button class="btn" id="guardar">Guardar</button></div>`;
     escucharFiltros();
-    $$('.llenar .lote').forEach(r => r.oninput = () => pedirMotivo(r));
+    $$('.llenar').forEach(f => f.oninput = e => {
+      if (e.target.name !== 'cantidad') return;
+      const v = e.target.value.trim();
+      e.target.parentElement.querySelector('.sinstock').hidden = v === '' || Number(v) !== 0;
+      if (e.target.closest('.lote')) pedirMotivo(e.target.closest('.lote'));
+    });
     $$('[data-contar]').forEach(x => x.onclick = () => formConteo(D.conteos.find(c => c.id === +x.dataset.contar)));
     $('#guardar').onclick = guardarPlanilla;
     $$('[data-alerta]').forEach(x => x.onclick = () => formAlerta(x, D.conteos.find(c => c.id === +x.dataset.alerta)));
@@ -186,7 +194,7 @@ const VISTAS = {
       <div class="filters">${selCedi()}<div><label>Fecha de conteo</label><input type="date" data-f="fecha" value="${dia}"></div></div>
       <div class="card"><div class="bar"><input type="file" id="arch" accept=".xlsx,.xls,.csv"><button class="btn sec" id="plantilla">Descargar plantilla</button></div><div id="res"></div></div>
       <div class="tw card"><table><thead><tr><th>Código</th><th>Descripción</th><th>Ubicación, lote y vencimiento</th><th class="num">Saldo cargado</th><th>Estado</th></tr></thead><tbody>
-      ${filas.map(c => `<tr><td>${esc(c.codigo)}</td><td>${desc(c)}</td><td>${lotesTexto(c).map(esc).join('<br>') || '—'}</td><td class="num">${num(c.saldo)}</td><td>${pill(c.estado)}</td></tr>`).join('') || '<tr><td colspan="5">No hay conteos programados ese día.</td></tr>'}</tbody></table></div>`;
+      ${filas.map(c => `<tr><td>${esc(c.codigo)}</td><td>${desc(c)}</td><td>${lotesTexto(c).map(esc).join('<br>') || '—'}</td><td class="num">${cant(c.saldo)}</td><td>${pill(c.estado)}</td></tr>`).join('') || '<tr><td colspan="5">No hay conteos programados ese día.</td></tr>'}</tbody></table></div>`;
     escucharFiltros();
     $('#plantilla').onclick = () => excel([['CEDI', 'Fecha', 'Código', 'Descripción', 'Lote', 'Ubicación', 'Vence', 'Cantidad'], ...filas.map(c => [c.cedi, c.fecha, c.codigo, sku.get(c.codigo)?.descripcion, '', '', '', ''])], `carga inicial ${filtro.cedi} ${dia}.xlsx`);
     $('#arch').onchange = e => e.target.files[0] && subirSaldo(e.target.files[0], filtro.cedi, dia);
@@ -295,7 +303,7 @@ const VISTAS = {
 // ---------- Tabla y detalle ----------
 function tabla(filas) {
   return `<div class="tw card"><table><thead><tr><th>Fecha</th><th>CEDI</th><th>Código</th><th>Descripción</th><th class="num">Saldo</th><th class="num">Conteo</th><th class="num">2.º conteo</th><th class="num">Diferencia</th><th>Estado</th></tr></thead><tbody>
-    ${filas.map(c => `<tr class="fila" data-id="${c.id}"><td>${fecha(c.fecha)}</td><td>${esc(CEDIS[c.cedi] || c.cedi)}</td><td>${esc(c.codigo)}</td><td>${desc(c)}</td><td class="num">${num(c.saldo)}</td><td class="num">${num(c.c1)}</td><td class="num">${num(c.c2)}</td><td class="num ${dif(c) ? 'mal' : ''}">${num(dif(c))}</td><td>${pill(c.estado)}</td></tr>`).join('')
+    ${filas.map(c => `<tr class="fila" data-id="${c.id}"><td>${fecha(c.fecha)}</td><td>${esc(CEDIS[c.cedi] || c.cedi)}</td><td>${esc(c.codigo)}</td><td>${desc(c)}</td><td class="num">${cant(c.saldo)}</td><td class="num">${cant(c.c1)}</td><td class="num">${cant(c.c2)}</td><td class="num ${dif(c) ? 'mal' : ''}">${num(dif(c))}</td><td>${pill(c.estado)}</td></tr>`).join('')
       || '<tr><td colspan="9">No hay registros.</td></tr>'}</tbody></table></div>`;
 }
 function abrirFilas() { $$('.fila').forEach(tr => tr.onclick = () => detalle(D.conteos.find(c => c.id === +tr.dataset.id))); }
@@ -308,14 +316,14 @@ function modal(html) {
   if (!d.open) d.showModal();
 }
 const lineasDe = (titulo, l, por, nota) => !l ? '' : `<h2>${titulo} · ${esc(por)}</h2><table><thead><tr><th>Lote</th><th>Vence</th><th>Condición</th><th class="num">Cantidad</th></tr></thead><tbody>
-  ${l.map(x => `<tr><td>${esc(x.lote || '—')}</td><td>${fecha(x.vence) || '—'}</td><td>${esc(x.condicion)}</td><td class="num">${num(x.cantidad)}</td></tr>`).join('')}</tbody></table>${nota ? `<p class="muted">${esc(nota)}</p>` : ''}`;
+  ${l.map(x => `<tr><td>${esc(x.lote || '—')}</td><td>${fecha(x.vence) || '—'}</td><td>${esc(x.condicion)}</td><td class="num">${cant(x.cantidad)}</td></tr>`).join('')}</tbody></table>${nota ? `<p class="muted">${esc(nota)}</p>` : ''}`;
 
 function detalle(c) {
   const rol = D.yo.rol, puede = rol === 'gerente' && hay(c.c2) && dif(c) !== 0 && dif(c) !== null;
   const horas = c.c2_at && c.estado === 'analisis' ? Math.floor((Date.now() - new Date(c.c2_at)) / 36e5) : 0;
   modal(`<h1>${esc(c.codigo)}</h1><p>${desc(c)}<br><span class="muted">${fecha(c.fecha)} · ${esc(CEDIS[c.cedi] || c.cedi)}</span> ${pill(c.estado)}</p>
     ${horas > 48 ? `<div class="warn">Van ${horas} horas sin causa ni plan (el límite es 48).</div>` : ''}
-    <div class="info">Saldo <b>${num(c.saldo)}</b> · Físico <b>${num(fisico(c))}</b> · Diferencia <b>${num(dif(c))}</b></div>
+    <div class="info">Saldo <b>${cant(c.saldo)}</b> · Físico <b>${cant(fisico(c))}</b> · Diferencia <b>${num(dif(c))}</b></div>
     ${lineasDe('Primer conteo', c.c1_lineas, c.c1_por, c.c1_nota)}${lineasDe('Segundo conteo', c.c2_lineas, c.c2_por, c.c2_nota)}
     ${puede ? `<form id="ana"><label>Causa raíz</label><select name="p_causa">${opciones(CAUSAS.map(x => [x, x]), c.causa, 'Elegir…')}</select>
       <label>Qué pasó y por qué</label><textarea name="p_analisis" rows="2">${esc(c.analisis)}</textarea>
