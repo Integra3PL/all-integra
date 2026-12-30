@@ -122,16 +122,22 @@ const VISTAS = {
     const delDia = base.filter(c => c.fecha === dia && c.estado !== 'reconteo');
     const fila = c => {
       const abierto = c.estado === 'pendiente' || c.estado === 'reconteo';
-      return `<div class="item llenar" data-id="${c.id}"><div class="prod"><b>${esc(c.codigo)}</b> ${desc(c)}<div class="muted">${fecha(c.fecha)} · ${esc(CEDIS[c.cedi] || c.cedi)} · Rotación ${rot(c)}${hay(c.mio) ? ` · Contaste ${num(c.mio)}` : ''}</div>${enSistema({ lotes: c.lotes?.map(({ cantidad, ...l }) => l) })}</div>
-        ${abierto ? `<label class="campo">Lote<input name="lote"></label><label class="campo">Vence el lote<input name="vence" type="date"></label>
-          <label class="campo">Cantidad contada<input name="cantidad" type="number" min="0" step="any" inputmode="decimal"></label>
-          <button type="button" class="btn sec" data-contar="${c.id}" title="Varios lotes, condición u observación">Más lotes</button>`
-        : '<span class="pill">Contado</span>'}
-        <button type="button" class="btn sec alerta" data-alerta="${c.id}">${alertaDe(c) ? 'Alerta enviada' : '⚠ Crear alerta'}</button></div>`;
+      const lotes = c.lotes || [];
+      const renglones = lotes.map((l, i) => `<div class="lote"><span>${l.lote ? `Lote <b>${esc(l.lote)}</b>` : 'Sin lote'}</span><span>${l.vence ? `vence ${fecha(l.vence)}` : 'sin vencimiento'}</span>
+          <input name="cantidad" data-i="${i}" type="number" min="0" step="any" inputmode="decimal" placeholder="Cantidad" aria-label="Cantidad del lote ${esc(l.lote)}"></div>`).join('');
+      const campos = !abierto ? '<span class="pill">Contado</span>'
+        : `${lotes.length ? '' : `<label class="campo">Lote<input name="lote"></label><label class="campo">Vence el lote<input name="vence" type="date"></label>
+          <label class="campo">Cantidad contada<input name="cantidad" type="number" min="0" step="any" inputmode="decimal"></label>`}
+          <button type="button" class="btn sec" data-contar="${c.id}" title="Lote que no aparece, condición u observación">${lotes.length ? 'Otro lote' : 'Más lotes'}</button>`;
+      // Con muchos lotes la lista empieza cerrada
+      const lista = !abierto || !lotes.length ? '' : `<details class="lotes"${lotes.length > 8 ? '' : ' open'}><summary>${lotes.length} lote(s) en el sistema</summary>${renglones}</details>`;
+      return `<div class="item llenar" data-id="${c.id}"><div class="prod"><b>${esc(c.codigo)}</b> ${desc(c)}<div class="muted">${fecha(c.fecha)} · ${esc(CEDIS[c.cedi] || c.cedi)} · Rotación ${rot(c)}${hay(c.mio) ? ` · Contaste ${num(c.mio)}` : ''}</div></div>
+        ${campos}
+        <button type="button" class="btn sec alerta" data-alerta="${c.id}">${alertaDe(c) ? 'Alerta enviada' : '⚠ Crear alerta'}</button>${lista}</div>`;
     };
     const hoja = filas => filas.map(fila).join('');
     $('#main').innerHTML = `<h1>Llenar conteos</h1>
-      <p class="muted">Escribe lo que cuentes en cada producto y pulsa <b>Guardar</b>. Si no hay existencia, escribe 0.</p>
+      <p class="muted">Los lotes ya vienen cargados: escribe la cantidad que cuentes de cada uno y pulsa <b>Guardar</b>. Si un lote no tiene existencia, escribe 0. Si el lote o la fecha no concuerdan, crea una alerta.</p>
       <div class="filters"><div><label>Día programado en el cronograma</label><input type="date" data-f="fecha" value="${dia}"></div>${D.yo.cedi ? '' : selCedi('Todos')}</div>
       <p class="muted">La fecha y hora en que cuentas las guarda el sistema automáticamente.</p>
       <h2>Conteos del día · ${delDia.filter(c => c.estado === 'pendiente').length} por contar</h2>
@@ -347,18 +353,26 @@ function formAlerta(boton, c) {
 }
 
 async function guardarPlanilla() {
-  const llenas = $$('.llenar').map(f => ({ f, v: n => f.querySelector(`[name=${n}]`)?.value.trim() })).filter(x => x.v('cantidad'));
+  const llenas = [], faltan = [];
+  for (const f of $$('.llenar')) {
+    const c = D.conteos.find(y => y.id === +f.dataset.id);
+    const campos = [...f.querySelectorAll('[name=cantidad]')], escritos = campos.filter(x => x.value.trim() !== '');
+    if (!escritos.length) continue;
+    if (escritos.length < campos.length) { faltan.push(`${c.codigo}: faltan ${campos.length - escritos.length} lote(s)`); f.querySelector('details').open = true; continue; }
+    const v = n => f.querySelector(`[name=${n}]`)?.value.trim() || '';
+    const lineas = campos.map(x => { const l = c.lotes?.[x.dataset.i]; return { lote: l ? l.lote || '' : v('lote'), vence: l ? l.vence || '' : v('vence'), condicion: 'Disponible', cantidad: Number(x.value) }; });
+    llenas.push({ c, lineas });
+  }
+  if (faltan.length) return aviso(`${faltan.join(' · ')}. Escribe 0 donde no haya existencia. No se guardó nada.`);
   if (!llenas.length) return aviso('Escribe al menos una cantidad.');
-  if (llenas.some(x => !(Number(x.v('cantidad')) >= 0))) return aviso('Las cantidades deben ser de cero o más.');
+  if (llenas.some(x => x.lineas.some(l => !(l.cantidad >= 0)))) return aviso('Las cantidades deben ser de cero o más.');
   if (!confirm(`Vas a guardar ${llenas.length} conteo(s). Después no los podrás cambiar.`)) return;
   $('#guardar').disabled = true;
   const errores = [];
   let bien = 0;
-  for (const x of llenas) {
-    const c = D.conteos.find(y => y.id === +x.f.dataset.id);
+  for (const { c, lineas } of llenas) {
     try {
-      await Datos.rpc('contar', { p_id: c.id, p_vuelta: c.estado === 'reconteo' ? 2 : 1, p_nota: '',
-        p_lineas: [{ lote: x.v('lote'), vence: x.v('vence'), condicion: 'Disponible', cantidad: Number(x.v('cantidad')) }] });
+      await Datos.rpc('contar', { p_id: c.id, p_vuelta: c.estado === 'reconteo' ? 2 : 1, p_nota: '', p_lineas: lineas });
       bien++;
     } catch (e) { errores.push(`${c.codigo}: ${e.message}`); }
   }
@@ -367,10 +381,12 @@ async function guardarPlanilla() {
 }
 
 function formConteo(c) {
-  const linea = () => `<div class="linea"><input name="lote" placeholder="Lote"><input name="vence" type="date" title="Vence el lote" aria-label="Vence el lote"><select name="condicion">${opciones(CONDICIONES.map(x => [x, x]), 'Disponible')}</select><input name="cantidad" type="number" min="0" step="any" inputmode="decimal" placeholder="Cantidad" required></div>`;
+  const escrito = $$(`.llenar[data-id="${c.id}"] [name=cantidad]`).map(x => x.value);
+  // Los lotes del sistema salen fijos; los que se agregan se escriben
+  const linea = (l, i) => `<div class="linea"><input name="lote" placeholder="Lote" value="${esc(l?.lote)}"${l ? ' readonly' : ''}><input name="vence" type="date" title="Vence el lote" aria-label="Vence el lote" value="${esc(l?.vence)}"${l ? ' readonly' : ''}><select name="condicion">${opciones(CONDICIONES.map(x => [x, x]), 'Disponible')}</select><input name="cantidad" type="number" min="0" step="any" inputmode="decimal" placeholder="Cantidad" value="${esc(escrito[i ?? 0])}" required></div>`;
   const vuelta = c.estado === 'reconteo' ? 2 : 1;
   modal(`<h1>${esc(c.codigo)}</h1><p>${desc(c)}<br><span class="muted">${fecha(c.fecha)} · ${esc(CEDIS[c.cedi] || c.cedi)}${vuelta === 2 ? ' · Segundo conteo' : ''}</span></p>
-    <form id="fc"><label>Una línea por lote (lote · fecha en que vence · condición · cantidad)</label><div id="lineas">${linea()}</div>
+    <form id="fc"><label>Una línea por lote (lote · fecha en que vence · condición · cantidad)</label><div id="lineas">${c.lotes?.length ? c.lotes.map(linea).join('') : linea()}</div>
     <button type="button" class="btn sec" id="mas">+ Otro lote</button>
     <p class="muted">Si no hay existencia, escribe 0.</p>
     <label>Observación</label><textarea name="nota" rows="2"></textarea>
@@ -380,8 +396,8 @@ function formConteo(c) {
     const v = n => l.querySelector(`[name=${n}]`).value.trim();
     return { lote: v('lote'), vence: v('vence'), condicion: v('condicion'), cantidad: v('cantidad') === '' ? null : Number(v('cantidad')) };
   });
-  $('#mas').onclick = () => $('#lineas').insertAdjacentHTML('beforeend', linea());
-  $('#fc').oninput = () => $('#total').textContent = num(leer().reduce((s, l) => s + (l.cantidad || 0), 0));
+  $('#mas').onclick = () => $('#lineas').insertAdjacentHTML('beforeend', linea(null, -1));
+  ($('#fc').oninput = () => $('#total').textContent = num(leer().reduce((s, l) => s + (l.cantidad || 0), 0)))();
   $('#fc').onsubmit = async e => {
     e.preventDefault();
     const lineas = leer(), total = lineas.reduce((s, l) => s + l.cantidad, 0);

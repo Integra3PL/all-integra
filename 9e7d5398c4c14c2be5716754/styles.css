@@ -72,3 +72,6 @@ form .btn{margin-top:12px}form .btn.full{margin-top:18px}
 .sistema{font-size:12px;margin-top:4px;color:var(--accent-strong);font-weight:600}
 .llenar .alerta{font-size:12px}
 .demo{display:flex;gap:8px;align-items:center;margin-bottom:6px}.demo span{flex:1}.login .demo .btn,.login .acciones .btn{margin:0;padding:7px 12px}
+.lotes{flex-basis:100%}.lotes summary{cursor:pointer;font-size:12px;color:var(--accent-strong);font-weight:600}
+.lote{display:flex;gap:10px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line);font-size:13px}.llenar .lote span{flex:1}.llenar .lote input{margin:0}
+@media (max-width:760px){.llenar .lote input{width:110px}}
