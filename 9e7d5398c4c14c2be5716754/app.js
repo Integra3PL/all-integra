@@ -104,7 +104,7 @@ const conResultado = c => hay(c.saldo) && hay(c.c1) && c.estado !== 'reconteo';
 const dif = c => conResultado(c) ? fisico(c) - c.saldo : null;
 const pill = e => `<span class="pill ${['reconteo', 'analisis', 'calidad'].includes(e) ? 'off' : e === 'pendiente' || e === 'sin_saldo' ? 'gris' : ''}">${ESTADOS[e]}</span>`;
 const abiertas = () => D.alertas.filter(a => !a.resuelta_at);
-const TIPOS = ['La cantidad no concuerda', 'La fecha de vencimiento no concuerda', 'El lote no concuerda', 'La ubicación no concuerda', 'Otra novedad'];
+const TIPOS = ['La cantidad no concuerda', 'La fecha de vencimiento no concuerda', 'El lote no concuerda', 'El producto o el lote no existe', 'La ubicación no concuerda', 'Otra novedad'];
 const lotesTexto = c => (c.lotes || []).map(l => [l.ubicacion && `Ubicación ${l.ubicacion}`, l.lote && `Lote ${l.lote}`, l.vence && `vence ${fecha(l.vence)}`, hay(l.cantidad) && `${num(l.cantidad)} und.`].filter(Boolean).join(' · ')).filter(Boolean);
 const enSistema = c => lotesTexto(c).map(t => `<div class="sistema">Según sistema: ${esc(t)}</div>`).join('');
 const alertaDe = c => D.alertas.find(a => a.conteo_id === c.id && !a.resuelta_at);
@@ -128,7 +128,7 @@ const VISTAS = {
       const campos = !abierto ? '<span class="pill">Contado</span>'
         : `${lotes.length ? '' : `<label class="campo">Lote<input name="lote"></label><label class="campo">Vence el lote<input name="vence" type="date"></label>
           <label class="campo">Cantidad contada<input name="cantidad" type="number" min="0" step="any" inputmode="decimal"></label>`}
-          <button type="button" class="btn sec" data-contar="${c.id}" title="Lote que no aparece, condición u observación">${lotes.length ? 'Otro lote' : 'Más lotes'}</button>`;
+          <button type="button" class="btn sec" data-contar="${c.id}" title="Agregar un lote que no está en la lista, o anotar condición y observación">+ Nuevo lote</button>`;
       // Con muchos lotes la lista empieza cerrada
       const lista = !abierto || !lotes.length ? '' : `<details class="lotes"${lotes.length > 8 ? '' : ' open'}><summary>${lotes.length} lote(s) en el sistema</summary>${renglones}</details>`;
       return `<div class="item llenar" data-id="${c.id}"><div class="prod"><b>${esc(c.codigo)}</b> ${desc(c)}<div class="muted">${fecha(c.fecha)} · ${esc(CEDIS[c.cedi] || c.cedi)} · Rotación ${rot(c)}${hay(c.mio) ? ` · Contaste ${num(c.mio)}` : ''}</div></div>
@@ -383,11 +383,11 @@ async function guardarPlanilla() {
 function formConteo(c) {
   const escrito = $$(`.llenar[data-id="${c.id}"] [name=cantidad]`).map(x => x.value);
   // Los lotes del sistema salen fijos; los que se agregan se escriben
-  const linea = (l, i) => `<div class="linea"><input name="lote" placeholder="Lote" value="${esc(l?.lote)}"${l ? ' readonly' : ''}><input name="vence" type="date" title="Vence el lote" aria-label="Vence el lote" value="${esc(l?.vence)}"${l ? ' readonly' : ''}><select name="condicion">${opciones(CONDICIONES.map(x => [x, x]), 'Disponible')}</select><input name="cantidad" type="number" min="0" step="any" inputmode="decimal" placeholder="Cantidad" value="${esc(escrito[i ?? 0])}" required></div>`;
+  const linea = (l, i) => `<div class="linea"><input name="lote" placeholder="${l ? 'Sin lote' : 'Lote nuevo'}" value="${esc(l?.lote)}"${l ? ' readonly' : ' required'}><input name="vence" type="date" title="Vence el lote" aria-label="Vence el lote" value="${esc(l?.vence)}"${l ? ' readonly' : ''}><select name="condicion">${opciones(CONDICIONES.map(x => [x, x]), 'Disponible')}</select><input name="cantidad" type="number" min="0" step="any" inputmode="decimal" placeholder="Cantidad" value="${esc(escrito[i ?? 0])}" required>${l ? '' : '<button type="button" class="quitar" title="Quitar este lote" aria-label="Quitar este lote">×</button>'}</div>`;
   const vuelta = c.estado === 'reconteo' ? 2 : 1;
   modal(`<h1>${esc(c.codigo)}</h1><p>${desc(c)}<br><span class="muted">${fecha(c.fecha)} · ${esc(CEDIS[c.cedi] || c.cedi)}${vuelta === 2 ? ' · Segundo conteo' : ''}</span></p>
-    <form id="fc"><label>Una línea por lote (lote · fecha en que vence · condición · cantidad)</label><div id="lineas">${c.lotes?.length ? c.lotes.map(linea).join('') : linea()}</div>
-    <button type="button" class="btn sec" id="mas">+ Otro lote</button>
+    <form id="fc"><label>Una línea por lote (lote · fecha en que vence · condición · cantidad)</label><div id="lineas">${c.lotes?.length ? c.lotes.map(linea).join('') + linea(null, -1) : linea()}</div>
+    <button type="button" class="btn sec" id="mas">+ Otro lote nuevo</button>
     <p class="muted">Si no hay existencia, escribe 0.</p>
     <label>Observación</label><textarea name="nota" rows="2"></textarea>
     <div class="info">Total contado: <b id="total">0</b></div>
@@ -398,6 +398,7 @@ function formConteo(c) {
   });
   $('#mas').onclick = () => $('#lineas').insertAdjacentHTML('beforeend', linea(null, -1));
   ($('#fc').oninput = () => $('#total').textContent = num(leer().reduce((s, l) => s + (l.cantidad || 0), 0)))();
+  $('#lineas').onclick = e => { if (e.target.matches('.quitar') && $$('#lineas .linea').length > 1) { e.target.parentElement.remove(); $('#fc').oninput(); } };
   $('#fc').onsubmit = async e => {
     e.preventDefault();
     const lineas = leer(), total = lineas.reduce((s, l) => s + l.cantidad, 0);
