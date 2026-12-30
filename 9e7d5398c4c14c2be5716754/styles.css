@@ -76,3 +76,5 @@ form .btn{margin-top:12px}form .btn.full{margin-top:18px}
 .lote{display:flex;gap:10px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line);font-size:13px}.llenar .lote span{flex:1}.llenar .lote input{margin:0}
 @media (max-width:760px){.llenar .lote input{width:110px}}
 .linea:has(.quitar){grid-template-columns:1.3fr 1.2fr 1.1fr .9fr auto}.quitar{border:0;background:none;color:var(--muted);font-size:22px;cursor:pointer}
+.lote{flex-wrap:wrap}.lote [name=motivo],.llenar .lote [name=motivo]{flex-basis:100%;width:100%;border:2px solid var(--danger)}.linea [name=motivo]{grid-column:1/-1;border:2px solid var(--danger)}
+[name=motivo][hidden]{display:none!important}

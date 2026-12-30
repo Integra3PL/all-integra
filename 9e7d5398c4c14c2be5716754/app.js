@@ -124,7 +124,7 @@ const VISTAS = {
       const abierto = c.estado === 'pendiente' || c.estado === 'reconteo';
       const lotes = c.lotes || [];
       const renglones = lotes.map((l, i) => `<div class="lote"><span>${l.lote ? `Lote <b>${esc(l.lote)}</b>` : 'Sin lote'}</span><span>${l.vence ? `vence ${fecha(l.vence)}` : 'sin vencimiento'}</span>
-          <input name="cantidad" data-i="${i}" type="number" min="0" step="any" inputmode="decimal" placeholder="Cantidad" aria-label="Cantidad del lote ${esc(l.lote)}"></div>`).join('');
+          <input name="cantidad" data-i="${i}" type="number" min="0" step="any" inputmode="decimal" placeholder="Cantidad" aria-label="Cantidad del lote ${esc(l.lote)}">${campoMotivo}</div>`).join('');
       const campos = !abierto ? '<span class="pill">Contado</span>'
         : `${lotes.length ? '' : `<label class="campo">Lote<input name="lote"></label><label class="campo">Vence el lote<input name="vence" type="date"></label>
           <label class="campo">Cantidad contada<input name="cantidad" type="number" min="0" step="any" inputmode="decimal"></label>`}
@@ -137,7 +137,7 @@ const VISTAS = {
     };
     const hoja = filas => filas.map(fila).join('');
     $('#main').innerHTML = `<h1>Llenar conteos</h1>
-      <p class="muted">Los lotes ya vienen cargados: escribe la cantidad que cuentes de cada uno y pulsa <b>Guardar</b>. Si un lote no tiene existencia, escribe 0. Si el lote o la fecha no concuerdan, crea una alerta.</p>
+      <p class="muted">Los lotes ya vienen cargados: escribe la cantidad que cuentes de cada uno y pulsa <b>Guardar</b>. Si un lote no tiene existencia, escribe 0 y el motivo. Si el lote o la fecha no concuerdan, crea una alerta.</p>
       <div class="filters"><div><label>Día programado en el cronograma</label><input type="date" data-f="fecha" value="${dia}"></div>${D.yo.cedi ? '' : selCedi('Todos')}</div>
       <p class="muted">La fecha y hora en que cuentas las guarda el sistema automáticamente.</p>
       <h2>Conteos del día · ${delDia.filter(c => c.estado === 'pendiente').length} por contar</h2>
@@ -145,6 +145,7 @@ const VISTAS = {
       ${segundos.length ? `<h2>Segundo conteo pendiente (${segundos.length})</h2>${hoja(segundos)}` : ''}
       <div class="guardar"><button class="btn" id="guardar">Guardar</button></div>`;
     escucharFiltros();
+    $$('.llenar .lote').forEach(r => r.oninput = () => pedirMotivo(r));
     $$('[data-contar]').forEach(x => x.onclick = () => formConteo(D.conteos.find(c => c.id === +x.dataset.contar)));
     $('#guardar').onclick = guardarPlanilla;
     $$('[data-alerta]').forEach(x => x.onclick = () => formAlerta(x, D.conteos.find(c => c.id === +x.dataset.alerta)));
@@ -352,6 +353,18 @@ function formAlerta(boton, c) {
   };
 }
 
+// Un lote que el sistema dice que existe y se cuenta en 0 exige el motivo
+const campoMotivo = '<input name="motivo" placeholder="Motivo: ¿por qué está en 0?" aria-label="Motivo del 0" hidden>';
+function pedirMotivo(renglon) {
+  const m = renglon.querySelector('[name=motivo]');
+  if (!m) return;
+  const v = renglon.querySelector('[name=cantidad]').value.trim();
+  m.hidden = v === '' || Number(v) !== 0;
+}
+// Devuelve el primer motivo que falta
+const sinMotivo = donde => [...donde.querySelectorAll('[name=motivo]')].find(m => !m.hidden && !m.value.trim());
+const notaCeros = lineas => lineas.filter(l => l.motivo).map(l => `Lote ${l.lote || 's/lote'} en 0: ${l.motivo}`).join(' · ');
+
 async function guardarPlanilla() {
   const llenas = [], faltan = [];
   for (const f of $$('.llenar')) {
@@ -359,8 +372,10 @@ async function guardarPlanilla() {
     const campos = [...f.querySelectorAll('[name=cantidad]')], escritos = campos.filter(x => x.value.trim() !== '');
     if (!escritos.length) continue;
     if (escritos.length < campos.length) { faltan.push(`${c.codigo}: faltan ${campos.length - escritos.length} lote(s)`); f.querySelector('details').open = true; continue; }
+    const falta = sinMotivo(f);
+    if (falta) { f.querySelector('details').open = true; falta.focus(); return aviso(`${c.codigo}: escribe el motivo de cada lote en 0. No se guardó nada.`); }
     const v = n => f.querySelector(`[name=${n}]`)?.value.trim() || '';
-    const lineas = campos.map(x => { const l = c.lotes?.[x.dataset.i]; return { lote: l ? l.lote || '' : v('lote'), vence: l ? l.vence || '' : v('vence'), condicion: 'Disponible', cantidad: Number(x.value) }; });
+    const lineas = campos.map(x => { const l = c.lotes?.[x.dataset.i]; return { lote: l ? l.lote || '' : v('lote'), vence: l ? l.vence || '' : v('vence'), condicion: 'Disponible', cantidad: Number(x.value), ...(l && Number(x.value) === 0 && { motivo: x.parentElement.querySelector('[name=motivo]').value.trim() }) }; });
     llenas.push({ c, lineas });
   }
   if (faltan.length) return aviso(`${faltan.join(' · ')}. Escribe 0 donde no haya existencia. No se guardó nada.`);
@@ -372,7 +387,7 @@ async function guardarPlanilla() {
   let bien = 0;
   for (const { c, lineas } of llenas) {
     try {
-      await Datos.rpc('contar', { p_id: c.id, p_vuelta: c.estado === 'reconteo' ? 2 : 1, p_nota: '', p_lineas: lineas });
+      await Datos.rpc('contar', { p_id: c.id, p_vuelta: c.estado === 'reconteo' ? 2 : 1, p_nota: notaCeros(lineas), p_lineas: lineas });
       bien++;
     } catch (e) { errores.push(`${c.codigo}: ${e.message}`); }
   }
@@ -383,7 +398,8 @@ async function guardarPlanilla() {
 function formConteo(c) {
   const escrito = $$(`.llenar[data-id="${c.id}"] [name=cantidad]`).map(x => x.value);
   // Los lotes del sistema salen fijos; los que se agregan se escriben
-  const linea = (l, i) => `<div class="linea"><input name="lote" placeholder="${l ? 'Sin lote' : 'Lote nuevo'}" value="${esc(l?.lote)}"${l ? ' readonly' : ' required'}><input name="vence" type="date" title="Vence el lote" aria-label="Vence el lote" value="${esc(l?.vence)}"${l ? ' readonly' : ''}><select name="condicion">${opciones(CONDICIONES.map(x => [x, x]), 'Disponible')}</select><input name="cantidad" type="number" min="0" step="any" inputmode="decimal" placeholder="Cantidad" value="${esc(escrito[i ?? 0])}" required>${l ? '' : '<button type="button" class="quitar" title="Quitar este lote" aria-label="Quitar este lote">×</button>'}</div>`;
+  const motivos = $$(`.llenar[data-id="${c.id}"] [name=motivo]`).map(x => x.value);
+  const linea = (l, i) => `<div class="linea"><input name="lote" placeholder="${l ? 'Sin lote' : 'Lote nuevo'}" value="${esc(l?.lote)}"${l ? ' readonly' : ' required'}><input name="vence" type="date" title="Vence el lote" aria-label="Vence el lote" value="${esc(l?.vence)}"${l ? ' readonly' : ''}><select name="condicion">${opciones(CONDICIONES.map(x => [x, x]), 'Disponible')}</select><input name="cantidad" type="number" min="0" step="any" inputmode="decimal" placeholder="Cantidad" value="${esc(escrito[i ?? 0])}" required>${l ? '' : '<button type="button" class="quitar" title="Quitar este lote" aria-label="Quitar este lote">×</button>'}${l ? campoMotivo.replace('hidden', `value="${esc(motivos[i])}" hidden`) : ''}</div>`;
   const vuelta = c.estado === 'reconteo' ? 2 : 1;
   modal(`<h1>${esc(c.codigo)}</h1><p>${desc(c)}<br><span class="muted">${fecha(c.fecha)} · ${esc(CEDIS[c.cedi] || c.cedi)}${vuelta === 2 ? ' · Segundo conteo' : ''}</span></p>
     <form id="fc"><label>Una línea por lote (lote · fecha en que vence · condición · cantidad)</label><div id="lineas">${c.lotes?.length ? c.lotes.map(linea).join('') + linea(null, -1) : linea()}</div>
@@ -394,16 +410,19 @@ function formConteo(c) {
     <button class="btn full">Guardar conteo</button></form>`);
   const leer = () => $$('#lineas .linea').map(l => {
     const v = n => l.querySelector(`[name=${n}]`).value.trim();
-    return { lote: v('lote'), vence: v('vence'), condicion: v('condicion'), cantidad: v('cantidad') === '' ? null : Number(v('cantidad')) };
+    const m = l.querySelector('[name=motivo]');
+    return { lote: v('lote'), vence: v('vence'), condicion: v('condicion'), cantidad: v('cantidad') === '' ? null : Number(v('cantidad')), ...(m && !m.hidden && { motivo: m.value.trim() }) };
   });
   $('#mas').onclick = () => $('#lineas').insertAdjacentHTML('beforeend', linea(null, -1));
-  ($('#fc').oninput = () => $('#total').textContent = num(leer().reduce((s, l) => s + (l.cantidad || 0), 0)))();
+  ($('#fc').oninput = () => { $$('#lineas .linea').forEach(pedirMotivo); $('#total').textContent = num(leer().reduce((s, l) => s + (l.cantidad || 0), 0)); })();
   $('#lineas').onclick = e => { if (e.target.matches('.quitar') && $$('#lineas .linea').length > 1) { e.target.parentElement.remove(); $('#fc').oninput(); } };
   $('#fc').onsubmit = async e => {
     e.preventDefault();
+    const falta = sinMotivo(e.target);
+    if (falta) { falta.focus(); return aviso('Escribe el motivo de cada lote en 0.'); }
     const lineas = leer(), total = lineas.reduce((s, l) => s + l.cantidad, 0);
     if (!confirm(`Vas a guardar ${num(total)} unidades. Después no lo podrás cambiar.`)) return;
-    if (await hacer('contar', { p_id: c.id, p_vuelta: vuelta, p_lineas: lineas, p_nota: new FormData(e.target).get('nota') }, 'Conteo guardado.')) $('#modal').close();
+    if (await hacer('contar', { p_id: c.id, p_vuelta: vuelta, p_lineas: lineas, p_nota: [new FormData(e.target).get('nota'), notaCeros(lineas)].filter(Boolean).join(' · ') }, 'Conteo guardado.')) $('#modal').close();
   };
 }
 
@@ -503,7 +522,7 @@ async function subirSaldo(archivo, cediElegido, diaElegido) {
 function descargar(filas) {
   excel([['Fecha', 'CEDI', 'Ciudad', 'Código', 'Descripción', 'Rot.', 'Saldo sistema', 'Conteo 1', 'Reconteo', 'Físico final', 'Diferencia', 'Estado', 'Valor desviación', 'Causa raíz', 'Análisis', 'Plan de acción', 'Responsable', 'Fecha compromiso', 'Estado acción', 'Lotes', 'Calidad', 'Aprobado por'],
     ...filas.map(c => [c.fecha, c.cedi, CEDIS[c.cedi], c.codigo, sku.get(c.codigo)?.descripcion, rot(c), c.saldo ?? '', c.c1 ?? '', c.c2 ?? '', fisico(c) ?? '', dif(c) ?? '', ESTADOS[c.estado], dif(c) === null ? '' : dif(c) * (sku.get(c.codigo)?.costo || 0), c.causa, c.analisis, c.plan, c.responsable, c.compromiso, c.estado_accion,
-      (c.c2_lineas || c.c1_lineas || []).map(l => `${l.lote || 's/lote'} ${l.vence || ''} ${l.condicion}: ${l.cantidad}`).join(' | '), c.calidad_nota, c.aprobado_por])], `registro inventarios ${hoy()}.xlsx`);
+      (c.c2_lineas || c.c1_lineas || []).map(l => `${l.lote || 's/lote'} ${l.vence || ''} ${l.condicion}: ${l.cantidad}${l.motivo ? ` (${l.motivo})` : ''}`).join(' | '), c.calidad_nota, c.aprobado_por])], `registro inventarios ${hoy()}.xlsx`);
 }
 
 inicio();
