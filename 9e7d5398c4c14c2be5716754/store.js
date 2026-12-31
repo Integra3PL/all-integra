@@ -66,6 +66,20 @@ const Local = (() => {
       const alertas = (d.alertas || []).filter(a => suyos.has(a.conteo_id) && (ve || a.uid === p.id)).map(({ uid, ...a }) => a).reverse();
       return { alertas, accesos: p.rol === 'gerente' ? d.accesos || [] : [], yo: sinClave(p), meses: ve ? (d.meses || []).filter(m => !p.cedi || m.cedi === p.cedi) : [], conteos: filas, skus: d.skus.map(({ costo, ...k }) => ve ? { ...k, costo } : k), usuarios: p.rol === 'gerente' ? d.usuarios.map(sinClave) : [] };
     },
+    leer_seguimientos: () => {
+      const p = exigir(['gerente', 'coordinador', 'calidad'], 'No puedes ver el seguimiento.');
+      return (d.seguimientos || []).filter(s => !p.cedi || s.cedi === p.cedi).slice().reverse();
+    },
+    seguir_accion: a => {
+      const p = exigir(['gerente'], 'Solo el Gerente registra avances.');
+      if (!a.p_nota.trim()) fallar('Escribe qué se avanzó.');
+      const x = a.p_conteo ? conteo(a.p_conteo, p) : (d.meses || []).find(m => m.cedi === a.p_cedi && m.mes === a.p_mes);
+      if (!x?.plan) fallar('Esa acción ya no existe. Actualiza la pantalla.');
+      if (p.cedi && p.cedi !== x.cedi) fallar('Solo puedes registrar avances de tu CEDI.');
+      Object.assign(x, { responsable: a.p_responsable, compromiso: a.p_compromiso }, a.p_conteo && { estado_accion: a.p_estado });
+      d.seguimientos = d.seguimientos || [];
+      d.seguimientos.push({ conteo_id: a.p_conteo, cedi: x.cedi, mes: a.p_mes, estado: a.p_estado, nota: a.p_nota.trim(), por: p.nombre, at: ahora() });
+    },
     importar_cronograma: a => {
       exigir(['gerente'], 'Solo el Gerente carga el cronograma.');
       const skus = new Map(d.skus.map(k => [k.codigo, k]));
@@ -204,7 +218,7 @@ const Local = (() => {
     async rpc(nombre, args = {}) {
       d = cargar();
       const r = funciones[nombre](structuredClone(args));
-      if (!['leer', 'hay_usuarios'].includes(nombre)) {
+      if (!['leer', 'hay_usuarios', 'leer_seguimientos'].includes(nombre)) {
         try { localStorage.setItem(LLAVE, JSON.stringify(d)); }
         catch { fallar('El navegador no tiene espacio para guardar los datos de prueba.'); }
       }

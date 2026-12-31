@@ -16,7 +16,8 @@ const fecha = f => f ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4
 const hoy = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
 let D = null, sku = new Map(), vista = '';
-const filtro = { fecha: '', cedi: '', mes: '', estado: '', texto: '' };
+const filtro = { fecha: '', cedi: '', mes: '', estado: '', texto: '', accion: '', buscar: '' };
+const ACCIONES = ['Abierta', 'En proceso', 'Cerrada'];
 
 function aviso(msg) { const t = $('#toast'), m = $('#modal'); (m.open ? m : document.body).appendChild(t); t.textContent = msg; t.hidden = false; clearTimeout(aviso.t); aviso.t = setTimeout(() => t.hidden = true, 4500); }
 async function accion(fn, ok) {
@@ -26,6 +27,8 @@ async function accion(fn, ok) {
 async function recargar() {
   D = await Datos.rpc('leer');
   sku = new Map(D.skus.map(k => [k.codigo, k]));
+  // Si la base aún no tiene la actualización de seguimiento, el resto de la app sigue funcionando
+  D.seguimientos = D.yo.rol === 'contador' ? [] : await Datos.rpc('leer_seguimientos').catch(() => null);
 }
 async function hacer(nombre, args, ok) {
   return accion(async () => { const r = await Datos.rpc(nombre, args); await recargar(); pintar(); return r; }, ok);
@@ -65,10 +68,10 @@ function pantallaEntrada(primera) {
 
 // ---------- Marco ----------
 const MENU = {
-  gerente: [['contar', 'Llenar conteos'], ['conteos', 'Conteos'], ['saldos', 'Carga inicial'], ['alertas', 'Alertas'], ['difs', 'Diferencias'], ['analisis', 'Análisis de desviaciones'], ['indicadores', 'Indicadores'], ['cronograma', 'Cronograma'], ['usuarios', 'Usuarios'], ['accesos', 'Accesos']],
-  coordinador: [['conteos', 'Conteos'], ['alertas', 'Alertas'], ['difs', 'Diferencias'], ['analisis', 'Análisis de desviaciones'], ['indicadores', 'Indicadores']],   // solo consulta
+  gerente: [['contar', 'Llenar conteos'], ['conteos', 'Conteos'], ['saldos', 'Carga inicial'], ['alertas', 'Alertas'], ['difs', 'Diferencias'], ['analisis', 'Análisis de desviaciones'], ['acciones', 'Seguimiento de acciones'], ['indicadores', 'Indicadores'], ['cronograma', 'Cronograma'], ['usuarios', 'Usuarios'], ['accesos', 'Accesos']],
+  coordinador: [['conteos', 'Conteos'], ['alertas', 'Alertas'], ['difs', 'Diferencias'], ['analisis', 'Análisis de desviaciones'], ['acciones', 'Seguimiento de acciones'], ['indicadores', 'Indicadores']],   // solo consulta
   contador: [['contar', 'Llenar conteos']],
-  calidad: [['alertas', 'Alertas'], ['difs', 'Diferencias'], ['analisis', 'Análisis de desviaciones'], ['conteos', 'Conteos'], ['indicadores', 'Indicadores']]
+  calidad: [['alertas', 'Alertas'], ['difs', 'Diferencias'], ['analisis', 'Análisis de desviaciones'], ['acciones', 'Seguimiento de acciones'], ['conteos', 'Conteos'], ['indicadores', 'Indicadores']]
 };
 function pintar() {
   const u = D.yo, menu = MENU[u.rol];
@@ -257,6 +260,29 @@ const VISTAS = {
     });
   },
 
+  // Planes de cada diferencia y del análisis mensual, en un solo lugar
+  acciones() {
+    const todas = listaAcciones().filter(a => porCedi(a) && (!filtro.mes || a.mes.slice(5) === filtro.mes));
+    const t = filtro.buscar.toLowerCase();
+    const filas = todas.filter(a => (!filtro.accion || (filtro.accion === 'Vencida' ? vencida(a) : a.estado === filtro.accion))
+      && (!t || `${a.origen} ${a.plan} ${a.responsable || ''}`.toLowerCase().includes(t)))
+      .sort((a, b) => vencida(b) - vencida(a) || (a.estado === 'Cerrada') - (b.estado === 'Cerrada') || (a.compromiso || '9999').localeCompare(b.compromiso || '9999'));
+    const cuantas = e => todas.filter(a => a.estado === e).length;
+    $('#main').innerHTML = `<div class="bar"><h1>Seguimiento de acciones</h1><button class="btn sec" id="excel">Descargar en Excel</button></div>
+      <p class="muted">Planes de acción de las diferencias y del análisis mensual. Toca una fila para ver sus avances.</p>
+      ${D.seguimientos ? '' : '<div class="warn">Falta actualizar la base de datos (supabase/actualizacion-1.sql): se ven las acciones, pero todavía no se pueden registrar avances.</div>'}
+      <div class="kpis">${[['Abiertas', cuantas('Abierta')], ['En proceso', cuantas('En proceso')], ['Vencidas', todas.filter(vencida).length], ['Cerradas', cuantas('Cerrada')], ['Avance', pct(cuantas('Cerrada'), todas.length)]].map(([n, v]) => `<div class="kpi"><b>${v}</b><span>${n}</span></div>`).join('')}</div>
+      <div class="filters">${D.yo.cedi ? '' : selCedi('Todos')}${selMes()}<div><label>Estado</label><select data-f="accion">${opciones([...ACCIONES, 'Vencida'].map(x => [x, x]), filtro.accion, 'Todos')}</select></div>
+      <div><label>Buscar</label><input data-f="buscar" value="${esc(filtro.buscar)}" placeholder="Responsable, código o plan"></div></div>
+      <div class="tw card"><table><thead><tr><th>Origen</th><th>CEDI</th><th>Plan de acción</th><th>Responsable</th><th>Compromiso</th><th>Estado</th><th>Último avance</th></tr></thead><tbody>
+      ${filas.map((a, i) => `<tr class="fila" data-i="${i}"><td>${esc(a.origen)}</td><td>${esc(CEDIS[a.cedi] || a.cedi)}</td><td>${esc(a.plan)}</td><td>${esc(a.responsable) || '—'}</td><td class="${vencida(a) ? 'mal' : ''}">${fecha(a.compromiso) || '—'}${vencida(a) ? '<br>Vencida' : ''}</td><td>${pillAccion(a.estado)}</td><td>${a.avances[0] ? `${esc(a.avances[0].nota)}<div class="muted">${new Date(a.avances[0].at).toLocaleDateString('es-CO')}</div>` : '—'}</td></tr>`).join('') || '<tr><td colspan="7">No hay acciones.</td></tr>'}</tbody></table></div>`;
+    escucharFiltros();
+    $$('.fila').forEach(tr => tr.onclick = () => detalleAccion(filas[+tr.dataset.i]));
+    $('#excel').onclick = () => excel([['Origen', 'CEDI', 'Mes', 'Causa / análisis', 'Plan de acción', 'Responsable', 'Fecha compromiso', 'Estado', 'Vencida', 'Avances'],
+      ...filas.map(a => [a.origen, CEDIS[a.cedi] || a.cedi, a.mes, a.causa, a.plan, a.responsable, a.compromiso, a.estado, vencida(a) ? 'Sí' : 'No',
+        a.avances.map(s => `${new Date(s.at).toLocaleDateString('es-CO')} ${s.por} (${s.estado}): ${s.nota}`).join(' | ')])], `seguimiento de acciones ${hoy()}.xlsx`);
+  },
+
   alertas() {
     const lista = [...abiertas(), ...D.alertas.filter(a => a.resuelta_at)].map(a => ({ a, c: D.conteos.find(c => c.id === a.conteo_id) }));
     $('#main').innerHTML = `<h1>Alertas</h1><p class="muted">Lo que reportó quien contó. ${abiertas().length} sin resolver.</p>
@@ -315,8 +341,64 @@ function modal(html) {
   d.querySelector('.cerrar').onclick = () => d.close();
   if (!d.open) d.showModal();
 }
-const lineasDe = (titulo, l, por, nota) => !l ? '' : `<h2>${titulo} · ${esc(por)}</h2><table><thead><tr><th>Lote</th><th>Vence</th><th>Condición</th><th class="num">Cantidad</th></tr></thead><tbody>
-  ${l.map(x => `<tr><td>${esc(x.lote || '—')}</td><td>${fecha(x.vence) || '—'}</td><td>${esc(x.condicion)}</td><td class="num">${cant(x.cantidad)}</td></tr>`).join('')}</tbody></table>${nota ? `<p class="muted">${esc(nota)}</p>` : ''}`;
+// Sistema contra lo contado, lote por lote (un lote = número + fecha de vencimiento)
+function porLote(c) {
+  const lotes = new Map();
+  const renglon = l => {
+    const lote = String(l.lote || '').trim(), vence = l.vence || '', llave = `${lote.toUpperCase()}|${vence}`;
+    if (!lotes.has(llave)) lotes.set(llave, { lote, vence, ubicaciones: new Set(), condiciones: new Set(), sistema: null, c1: null, c2: null });
+    return lotes.get(llave);
+  };
+  (c.lotes || []).forEach(l => { const r = renglon(l); r.sistema += Number(l.cantidad) || 0; if (l.ubicacion) r.ubicaciones.add(l.ubicacion); });
+  ['c1', 'c2'].forEach(n => (c[n + '_lineas'] || []).forEach(l => { const r = renglon(l); r[n] += Number(l.cantidad) || 0; if (l.condicion && l.condicion !== 'Disponible') r.condiciones.add(l.condicion); }));
+  // Con saldo pero sin detalle de lotes no se puede saber cuánto había de cada uno
+  const sinDetalle = !c.lotes?.length && Number(c.saldo) !== 0;
+  const final = hay(c.c2) ? 'c2' : 'c1';
+  return [...lotes.values()].map(r => {
+    const sistema = sinDetalle ? null : r.sistema ?? 0;
+    return { ...r, sistema, dif: conResultado(c) && sistema !== null ? (r[final] ?? 0) - sistema : null };
+  });
+}
+function tablaLotes(c) {
+  const filas = porLote(c);
+  if (!filas.length) return '';
+  const celda = (r, n) => hay(c[n]) ? cant(r[n] ?? 0) : '—';
+  return `<h2>Detalle por lote</h2><div class="tw"><table><thead><tr><th>Lote</th><th>Vence</th><th>Ubicación</th><th class="num">Sistema</th><th class="num">Conteo</th><th class="num">2.º conteo</th><th class="num">Diferencia</th></tr></thead><tbody>
+    ${filas.map(r => `<tr><td>${esc(r.lote || 'Sin lote')}${r.condiciones.size ? `<div class="muted">${esc([...r.condiciones].join(', '))}</div>` : ''}</td><td>${fecha(r.vence) || '—'}</td><td>${esc([...r.ubicaciones].join(', ')) || '—'}</td><td class="num">${cant(r.sistema)}</td><td class="num">${celda(r, 'c1')}</td><td class="num">${celda(r, 'c2')}</td><td class="num ${r.dif ? 'mal' : ''}">${num(r.dif)}</td></tr>`).join('')}</tbody></table></div>
+    ${[['Primer conteo', 'c1'], ['Segundo conteo', 'c2']].filter(([, n]) => c[n + '_por']).map(([t, n]) => `<p class="muted">${t}: ${esc(c[n + '_por'])}${c[n + '_nota'] ? ` · ${esc(c[n + '_nota'])}` : ''}</p>`).join('')}`;
+}
+
+// ---------- Seguimiento de acciones ----------
+function listaAcciones() {
+  const avances = f => (D.seguimientos || []).filter(f);
+  const conEstado = (a, estado) => ({ ...a, estado: estado || a.avances[0]?.estado || 'Abierta' });
+  return [
+    ...D.conteos.filter(c => c.plan?.trim()).map(c => conEstado({ conteo: c.id, cedi: c.cedi, mes: c.fecha.slice(0, 7), origen: `${c.codigo} ${sku.get(c.codigo)?.descripcion || ''} · ${fecha(c.fecha)}`,
+      causa: [c.causa, c.analisis].filter(Boolean).join(': '), plan: c.plan, responsable: c.responsable, compromiso: c.compromiso,
+      // Los avances anteriores a un conteo repetido ya no cuentan
+      avances: avances(s => s.conteo_id === c.id && s.at >= (c.c2_at || '')) }, c.estado_accion)),
+    ...D.meses.filter(m => m.plan?.trim()).map(m => conEstado({ conteo: null, cedi: m.cedi, mes: m.mes, origen: `Análisis de ${MESES[+m.mes.slice(5) - 1]} ${m.mes.slice(0, 4)}`,
+      causa: m.analisis, plan: m.plan, responsable: m.responsable, compromiso: m.compromiso,
+      avances: avances(s => !s.conteo_id && s.cedi === m.cedi && s.mes === m.mes) }))
+  ];
+}
+const vencida = a => a.estado !== 'Cerrada' && !!a.compromiso && a.compromiso < hoy();
+const pillAccion = e => `<span class="pill ${e === 'Abierta' ? 'off' : e === 'En proceso' ? 'gris' : ''}">${e}</span>`;
+function detalleAccion(a) {
+  modal(`<h1>${esc(a.origen)}</h1><p><span class="muted">${esc(CEDIS[a.cedi] || a.cedi)}</span> ${pillAccion(a.estado)}</p>
+    ${a.causa ? `<p>${esc(a.causa)}</p>` : ''}<div class="info">Plan: ${esc(a.plan)}<div class="muted">Responsable: ${esc(a.responsable) || '—'} · Compromiso: ${fecha(a.compromiso) || '—'}${vencida(a) ? ' · <span class="mal">Vencida</span>' : ''}</div></div>
+    <h2>Avances</h2>${a.avances.map(s => `<p>${esc(s.nota)}<br><span class="muted">${new Date(s.at).toLocaleString('es-CO')} · ${esc(s.por)} · ${esc(s.estado)}</span></p>`).join('') || '<p class="muted">Sin avances registrados.</p>'}
+    ${D.yo.rol === 'gerente' && D.seguimientos ? `<form id="seg"><label>Qué se avanzó</label><textarea name="p_nota" rows="3" required></textarea>
+      <div class="grid"><div><label>Estado</label><select name="p_estado">${opciones(ACCIONES.map(x => [x, x]), a.estado)}</select></div><div><label>Responsable</label><input name="p_responsable" value="${esc(a.responsable)}"></div><div><label>Fecha compromiso</label><input type="date" name="p_compromiso" value="${esc(a.compromiso)}"></div></div>
+      <button class="btn">Guardar avance</button></form>` : ''}
+    ${a.conteo ? '<div class="acciones"><button type="button" class="btn sec" id="ver">Ver el conteo por lote</button></div>' : ''}`);
+  $('#ver')?.addEventListener('click', () => detalle(D.conteos.find(c => c.id === a.conteo)));
+  $('#seg')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    if (await hacer('seguir_accion', { ...f, p_compromiso: f.p_compromiso || null, p_conteo: a.conteo, p_cedi: a.cedi, p_mes: a.mes }, 'Avance guardado.')) $('#modal').close();
+  });
+}
 
 function detalle(c) {
   const rol = D.yo.rol, puede = rol === 'gerente' && hay(c.c2) && dif(c) !== 0 && dif(c) !== null;
@@ -324,12 +406,12 @@ function detalle(c) {
   modal(`<h1>${esc(c.codigo)}</h1><p>${desc(c)}<br><span class="muted">${fecha(c.fecha)} · ${esc(CEDIS[c.cedi] || c.cedi)}</span> ${pill(c.estado)}</p>
     ${horas > 48 ? `<div class="warn">Van ${horas} horas sin causa ni plan (el límite es 48).</div>` : ''}
     <div class="info">Saldo <b>${cant(c.saldo)}</b> · Físico <b>${cant(fisico(c))}</b> · Diferencia <b>${num(dif(c))}</b></div>
-    ${lineasDe('Primer conteo', c.c1_lineas, c.c1_por, c.c1_nota)}${lineasDe('Segundo conteo', c.c2_lineas, c.c2_por, c.c2_nota)}
+    ${tablaLotes(c)}
     ${puede ? `<form id="ana"><label>Causa raíz</label><select name="p_causa">${opciones(CAUSAS.map(x => [x, x]), c.causa, 'Elegir…')}</select>
       <label>Qué pasó y por qué</label><textarea name="p_analisis" rows="2">${esc(c.analisis)}</textarea>
       <label>Plan de acción</label><textarea name="p_plan" rows="2">${esc(c.plan)}</textarea>
       <div class="grid"><div><label>Responsable</label><input name="p_responsable" value="${esc(c.responsable)}"></div><div><label>Fecha compromiso</label><input type="date" name="p_compromiso" value="${esc(c.compromiso)}"></div></div>
-      <label>Estado de la acción</label><select name="p_estado_accion">${opciones(['Abierta', 'En proceso', 'Cerrada'].map(x => [x, x]), c.estado_accion || 'Abierta')}</select>
+      <label>Estado de la acción</label><select name="p_estado_accion">${opciones(ACCIONES.map(x => [x, x]), c.estado_accion || 'Abierta')}</select>
       <label class="check"><input type="checkbox" name="lote" ${c.afecta_lote ? 'checked' : ''} ${c.aprobado_at ? 'disabled' : ''}> Afecta lote, vencimiento o producto no ubicado (pasa a Calidad)</label>
       <button class="btn">Guardar análisis</button></form>`
       : c.causa ? `<h2>Análisis</h2><p><b>${esc(c.causa)}</b><br>${esc(c.analisis)}<br>Plan: ${esc(c.plan)}<br><span class="muted">${esc(c.responsable)} ${fecha(c.compromiso)} ${esc(c.estado_accion)}</span></p>` : ''}
@@ -437,9 +519,9 @@ function formConteo(c) {
 // ---------- Excel ----------
 async function leerLibro(archivo) { return XLSX.read(await archivo.arrayBuffer(), { type: 'array' }); }
 const filasDe = (hoja, desde = 0) => XLSX.utils.sheet_to_json(hoja, { header: 1, range: desde, defval: '', raw: true });
-function excel(filas, nombre) {
+function excel(filas, nombre, otras = {}) {
   const libro = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(libro, XLSX.utils.aoa_to_sheet(filas), 'Datos');
+  Object.entries({ Datos: filas, ...otras }).forEach(([hoja, f]) => XLSX.utils.book_append_sheet(libro, XLSX.utils.aoa_to_sheet(f), hoja));
   XLSX.writeFile(libro, nombre);
 }
 const limpiar = v => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
@@ -530,7 +612,10 @@ async function subirSaldo(archivo, cediElegido, diaElegido) {
 function descargar(filas) {
   excel([['Fecha', 'CEDI', 'Ciudad', 'Código', 'Descripción', 'Rot.', 'Saldo sistema', 'Conteo 1', 'Reconteo', 'Físico final', 'Diferencia', 'Estado', 'Valor desviación', 'Causa raíz', 'Análisis', 'Plan de acción', 'Responsable', 'Fecha compromiso', 'Estado acción', 'Lotes', 'Calidad', 'Aprobado por'],
     ...filas.map(c => [c.fecha, c.cedi, CEDIS[c.cedi], c.codigo, sku.get(c.codigo)?.descripcion, rot(c), c.saldo ?? '', c.c1 ?? '', c.c2 ?? '', fisico(c) ?? '', dif(c) ?? '', ESTADOS[c.estado], dif(c) === null ? '' : dif(c) * (sku.get(c.codigo)?.costo || 0), c.causa, c.analisis, c.plan, c.responsable, c.compromiso, c.estado_accion,
-      (c.c2_lineas || c.c1_lineas || []).map(l => `${l.lote || 's/lote'} ${l.vence || ''} ${l.condicion}: ${l.cantidad}${l.motivo ? ` (${l.motivo})` : ''}`).join(' | '), c.calidad_nota, c.aprobado_por])], `registro inventarios ${hoy()}.xlsx`);
+      (c.c2_lineas || c.c1_lineas || []).map(l => `${l.lote || 's/lote'} ${l.vence || ''} ${l.condicion}: ${l.cantidad}${l.motivo ? ` (${l.motivo})` : ''}`).join(' | '), c.calidad_nota, c.aprobado_por])], `registro inventarios ${hoy()}.xlsx`, {
+    'Por lote': [['Fecha', 'CEDI', 'Código', 'Descripción', 'Lote', 'Vence', 'Ubicación', 'Sistema', 'Conteo 1', 'Reconteo', 'Diferencia', 'Condición', 'Estado'],
+      ...filas.filter(c => hay(c.c1) || c.lotes?.length).flatMap(c => porLote(c).map(r => [c.fecha, c.cedi, c.codigo, sku.get(c.codigo)?.descripcion, r.lote, r.vence, [...r.ubicaciones].join(', '),
+        r.sistema ?? '', hay(c.c1) ? r.c1 ?? 0 : '', hay(c.c2) ? r.c2 ?? 0 : '', r.dif ?? '', [...r.condiciones].join(', '), ESTADOS[c.estado]]))] });
 }
 
 inicio();
