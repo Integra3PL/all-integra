@@ -427,8 +427,8 @@ var C=["#ffcb05","#8b46ff","#ff2e88","#00c2ff","#3ddc5a","#ff7a1a"];
 function el(t,id,css){var e=document.createElement(t);if(id)e.id=id;e.className="ny";e.setAttribute("aria-hidden","true");e.style.cssText=css;document.body.appendChild(e);return e}
 var st=document.createElement("style");st.textContent="@media print{.ny{display:none!important}}";document.head.appendChild(st);
 var c=el("canvas","ny-fx","position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:9998");
-var g="";for(var i=0;i<40;i++)g+='<path d="M'+i*50+' 4 h42 l-21 30 z" fill="'+C[i%6]+'"/>';
-el("div","ny-flags","position:fixed;left:0;right:0;top:0;height:18px;overflow:hidden;pointer-events:none;z-index:9996").innerHTML='<svg width="1333" height="24" viewBox="0 0 2000 36"><path d="M0 4 H2000" stroke="#ffcb05" stroke-width="3"/>'+g+'</svg>';
+var g="";for(var i=0;i<160;i++)g+='<path d="M'+i*50+' 4 h42 l-21 30 z" fill="'+C[i%6]+'"/>';
+el("div","ny-flags","position:fixed;left:0;right:0;top:0;height:18px;overflow:hidden;pointer-events:none;z-index:9996").innerHTML='<svg width="5333" height="24" viewBox="0 0 8000 36"><path d="M0 4 H8000" stroke="#ffcb05" stroke-width="3"/>'+g+'</svg>';
 el("div","ny-msg","position:fixed;right:14px;bottom:14px;pointer-events:none;z-index:9997;padding:10px 20px;border-radius:999px;font:800 18px system-ui,sans-serif;color:#fff;background:linear-gradient(90deg,#8b46ff,#ff2e88,#ff7a1a);box-shadow:0 6px 22px rgba(255,46,136,.45);text-shadow:0 1px 3px rgba(0,0,0,.35)").textContent="🎆 ¡Feliz 2027! 🥂";
 function copa(t){var b="";for(var i=0;i<7;i++)b+='<circle cx="'+(20+i*3.4)+'" cy="50" r="'+(1+i%3*.6)+'" fill="#fff"><animate attributeName="cy" values="52;22" dur="'+(1+i*.23)+'s" repeatCount="indefinite"/></circle>';
 return '<g transform="'+t+'"><path d="M16 14 H46 Q46 58 31 60 Q16 58 16 14Z" fill="rgba(200,230,255,.35)" stroke="#9fd8ff" stroke-width="2"/><path d="M17 24 H45 Q44 56 31 58 Q18 56 17 24Z" fill="#ffcf40"/><ellipse cx="31" cy="24" rx="14" ry="3" fill="#fff3b0"/>'+b+'<path d="M31 60 V92 M18 94 H44" stroke="#9fd8ff" stroke-width="4" stroke-linecap="round"/></g>'}
